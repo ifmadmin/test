@@ -24,8 +24,9 @@ FK.settings = {
 
       '<div class="set-label">Darstellung</div><div class="set-group">' +
         row('moon', 'Design', '', '<span class="set-val">' + themeName + FK.icon('chevron-right') + '</span>', 'data-act="theme"') +
-        row('palette', 'Akzentfarbe', '', '<span class="swatches">' + this.ACCENTS.map((a) =>
-          '<button class="swatch' + (P.get('accent') === a[0] ? ' is-active' : '') + '" data-accent="' + a[0] + '" style="background:' + a[1] + '" title="' + a[0] + '"></button>').join('') + '</span>') +
+        '<div class="set-row"><span class="set-ic">' + FK.icon('palette') + '</span><span class="set-text"><b>Akzentfarbe</b>' +
+          '<span class="swatches">' + this.ACCENTS.map((a) =>
+          '<button class="swatch' + (P.get('accent') === a[0] ? ' is-active' : '') + '" data-accent="' + a[0] + '" style="background:' + a[1] + '" title="' + a[0] + '"></button>').join('') + '</span></span></div>' +
       '</div>' +
 
       '<div class="set-label">Funk</div><div class="set-group">' +

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Funkkreis</string>
+
+    <string name="channel_status">Verbindung</string>
+    <string name="channel_status_desc">Dauerhafter Hinweis, dass die App im Hintergrund empfangsbereit ist</string>
+    <string name="channel_messages">Nachrichten</string>
+    <string name="channel_messages_desc">Neue Nachrichten in Chats und Gruppen</string>
+    <string name="channel_funk">Funk</string>
+    <string name="channel_funk_desc">Hinweis, wenn jemand funkt (der Signalton kommt von der App)</string>
+    <string name="channel_calls">Anrufe</string>
+    <string name="channel_calls_desc">Eingehende Sprach- und Videoanrufe</string>
+
+    <string name="status_title">Funkkreis ist empfangsbereit</string>
+    <string name="status_text">Nachrichten und Funksprüche kommen auch im Hintergrund an.</string>
+    <string name="status_offline">Keine Verbindung zum Server – neuer Versuch läuft …</string>
+    <string name="call_accept_hint">Tippen, um den Anruf anzunehmen</string>
+    <string name="chooser_title">Datei auswählen</string>
+    <string name="download_started">Download gestartet …</string>
+    <string name="open_failed">Dafür ist keine passende App installiert.</string>
+</resources>

@@ -348,7 +348,7 @@ FK.chat = {
         const lat = +m.meta.lat, lng = +m.meta.lng;
         return '<a class="m-loc" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat=' + lat + '&mlon=' + lng + '#map=16/' + lat + '/' + lng + '">' +
           '<span class="m-file-ic">' + FK.icon('map-pin') + '</span><span class="m-file-text"><b>Standort</b><small>' + lat.toFixed(5) + ', ' + lng.toFixed(5) +
-          (m.meta.acc ? ' · ±' + m.meta.acc + ' m' : '') + '</small></span>' + FK.icon('chevron-right') + '</a>';
+          (+m.meta.acc ? ' · ±' + Math.round(+m.meta.acc) + ' m' : '') + '</small></span>' + FK.icon('chevron-right') + '</a>';
       }
       case 'call': {
         const meta = m.meta || {};

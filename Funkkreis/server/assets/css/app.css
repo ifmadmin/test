@@ -667,8 +667,8 @@ button.set-row:hover { background: var(--surface-2); }
 .set-val { flex: none; color: var(--text-2); font-size: 14px; display: flex; align-items: center; gap: 4px; }
 .set-val .ic { width: 18px; height: 18px; color: var(--text-3); }
 .set-row.is-danger .set-text b { color: var(--danger); }
-.swatches { display: flex; gap: 8px; }
-.swatch { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--surface); box-shadow: 0 0 0 1.5px var(--line); }
+.swatches { display: flex; gap: 10px; margin: 8px 0 3px; }
+.swatch { width: 30px; height: 30px; border-radius: 50%; border: 3px solid var(--surface); box-shadow: 0 0 0 1.5px var(--line); }
 .swatch.is-active { box-shadow: 0 0 0 2.5px var(--text); }
 .set-foot { text-align: center; color: var(--text-3); font-size: 12.5px; padding: 22px 0 4px; }
 .code-box { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: var(--r-m); background: var(--surface-3); font: 700 20px/1.2 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .12em; }
@@ -774,7 +774,7 @@ button.set-row:hover { background: var(--surface-2); }
 
 /* ---------- 9 Anrufe ------------------------------------------------------- */
 
-.call { position: fixed; inset: 0; z-index: 75; display: flex; flex-direction: column; align-items: center; color: #fff; padding: calc(40px + var(--safe-t)) 20px calc(34px + var(--safe-b));
+.call { position: fixed; inset: 0; z-index: 75; display: flex; flex-direction: column; align-items: center; color: #fff; padding: calc(76px + var(--safe-t)) 20px calc(44px + var(--safe-b));
   background: radial-gradient(700px 500px at 50% 0%, color-mix(in srgb, var(--brand) 60%, #000), #0c0b14 70%); animation: fade .25s ease both; overflow: hidden; }
 .call video.call-remote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; display: none; }
 .call video.call-local { position: absolute; right: 14px; top: calc(14px + var(--safe-t)); width: 104px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 16px; box-shadow: var(--shadow-2); background: #222; z-index: 2; transform: scaleX(-1); display: none; }
@@ -788,6 +788,7 @@ button.set-row:hover { background: var(--surface-2); }
 .call-who h3 { font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
 .call-who p { font-size: 15px; opacity: .8; font-variant-numeric: tabular-nums; }
 .call-actions { position: relative; z-index: 1; margin-top: auto; display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; }
+.call[data-state="ringing"] .call-actions { gap: 72px; }
 .call-btn { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .16); color: #fff; backdrop-filter: blur(10px); transition: transform .12s, background .15s; }
 .call-btn:active { transform: scale(.92); }
 .call-btn.is-off { background: #fff; color: #16151f; }

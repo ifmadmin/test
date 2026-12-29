@@ -134,7 +134,11 @@ FK.funk = {
   },
 
   /** Ereignis: jemand hat die Sprechtaste gedrückt. */
-  onStart(d) {
+  async onStart(d) {
+    if (!FK.state.chats[d.chat_id]) {
+      // Erster Kontakt über diesen Chat: Chat-Daten nachladen
+      try { FK.chat.upsertChat((await FK.api('chats.get', { chat_id: d.chat_id })).chat); } catch (e) { return; }
+    }
     FK.state.live[d.chat_id] = { userId: d.user_id, fileId: d.file_id };
     this.refreshLive(d.chat_id);
     if (!this.shouldPlay(d.chat_id) || this.tx) return;
@@ -142,6 +146,7 @@ FK.funk = {
     if (FK.native && FK.native.claimPtt && document.visibilityState !== 'visible') {
       try { if (!FK.native.claimPtt(String(d.file_id))) return; } catch (e) { /* ältere App-Version */ }
     }
+    this.heard.add(d.file_id);        // wird live gehört -> später keine zweite Benachrichtigung
     this.queue.push({ fileId: d.file_id, chatId: d.chat_id, userId: d.user_id, mime: d.mime || 'audio/webm', ended: false });
     if (!this.rx) this.next();
   },
@@ -172,7 +177,7 @@ FK.funk = {
     if (navigator.vibrate) navigator.vibrate([40, 60, 40]);
     await new Promise((res) => setTimeout(res, 280));       // das „düdüt“ ausklingen lassen
     try { await this.playStream(item); } catch (e) { /* weiter mit dem nächsten */ }
-    if (item.gotAudio) { this.heard.add(item.fileId); if (!item.stopped) FK.sound.play('pttEnd'); }
+    if (item.gotAudio && !item.stopped) FK.sound.play('pttEnd');
     this.rx = null;
     this.meter(0, 'off');
     this.next();

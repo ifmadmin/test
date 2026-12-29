@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Funkkreis einrichten</title>
+<style>
+  /* Einrichtungsseite der Android-App: fragt einmalig nach der Server-Adresse. */
+  :root { --brand: #5746f5; --brand2: #7d5cff; --bg: #f3f2f8; --card: #fff; --text: #16151f; --muted: #5c5973; --line: #e6e4f0; --danger: #e5484d; }
+  @media (prefers-color-scheme: dark) {
+    :root { --brand: #7c6cff; --brand2: #9a7bff; --bg: #0d0c14; --card: #15141e; --text: #eeedf7; --muted: #a5a2bb; --line: #262535; --danger: #ff6b6f; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 16px/1.45 system-ui, -apple-system, Roboto, sans-serif; color: var(--text); background: var(--bg); display: grid; place-items: center; padding: 24px 20px; -webkit-tap-highlight-color: transparent; }
+  .card { width: 100%; max-width: 400px; background: var(--card); border-radius: 28px; padding: 30px 24px 24px; box-shadow: 0 8px 28px rgba(22, 21, 31, .12); }
+  .logo { width: 72px; height: 72px; border-radius: 20px; margin: 0 auto 14px; display: block; box-shadow: 0 12px 28px rgba(87, 70, 245, .35); }
+  h1 { margin: 0; text-align: center; font-size: 26px; letter-spacing: -.02em; }
+  p { margin: 6px 0 22px; text-align: center; color: var(--muted); }
+  label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px 2px; }
+  input { width: 100%; height: 50px; padding: 0 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--card); color: var(--text); font: inherit; outline: none; }
+  input:focus { border-color: var(--brand); box-shadow: 0 0 0 4px rgba(87, 70, 245, .16); }
+  button { width: 100%; height: 50px; margin-top: 16px; border: 0; border-radius: 14px; font: inherit; font-weight: 650; color: #fff; background: linear-gradient(135deg, var(--brand), var(--brand2)); box-shadow: 0 8px 20px rgba(87, 70, 245, .3); }
+  button:disabled { opacity: .6; }
+  .error { display: none; margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: rgba(229, 72, 77, .12); color: var(--danger); font-size: 14px; font-weight: 550; }
+  .hint { margin: 18px 0 0; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <svg class="logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7d5cff"/><stop offset="1" stop-color="#4a36e8"/></linearGradient></defs>
+    <rect width="512" height="512" rx="118" fill="url(#g)"/>
+    <g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="34">
+      <path d="M331 181a106 106 0 0 1 0 150" opacity=".95"/><path d="M181 331a106 106 0 0 1 0-150" opacity=".95"/>
+      <path d="M381 131a177 177 0 0 1 0 250" opacity=".5"/><path d="M131 381a177 177 0 0 1 0-250" opacity=".5"/>
+    </g>
+    <circle cx="256" cy="256" r="46" fill="#ff8a4c"/>
+  </svg>
+  <h1>Funkkreis</h1>
+  <p>Mit welchem Server soll sich die App verbinden?</p>
+  <form id="form">
+    <label for="url">Server-Adresse</label>
+    <input id="url" type="url" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="chat.example.de">
+    <button id="go" type="submit">Verbinden</button>
+    <div class="error" id="error"></div>
+  </form>
+  <p class="hint">Die Adresse bekommst du von der Person, die den Funkkreis-Server betreibt. Es wird eine sichere Verbindung (https) verwendet.</p>
+</div>
+<script>
+  var form = document.getElementById('form');
+  var input = document.getElementById('url');
+  var button = document.getElementById('go');
+  var error = document.getElementById('error');
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    error.style.display = 'none';
+    if (!input.value.trim()) { input.focus(); return; }
+    button.disabled = true;
+    button.textContent = 'Verbinde …';
+    FunkkreisNative.connect(input.value);     // prüft die Adresse; bei Erfolg lädt die App den Server
+  });
+
+  // Wird von der App aufgerufen, wenn die Prüfung fehlschlägt
+  window.onConnectResult = function (ok, message) {
+    button.disabled = false;
+    button.textContent = 'Verbinden';
+    if (!ok) { error.textContent = message; error.style.display = 'block'; }
+  };
+</script>
+</body>
+</html>

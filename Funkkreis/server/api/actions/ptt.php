@@ -46,25 +46,24 @@ function ptt_finalize(int $fileId, int $duration, ?array $waveform, bool $cancel
         return null;
     }
     // Nur ein Aufruf darf abschließen (Sender und Aufräumer könnten gleichzeitig kommen)
-    if (q('DELETE FROM fk_ptt_live WHERE file_id = ?', [$fileId])->rowCount() === 0) {
+    if (q("UPDATE fk_files SET status = 'closing' WHERE id = ? AND status = 'uploading'", [$fileId])->rowCount() === 0) {
         return null;
     }
     $chatId = (int) $p['chat_id'];
     $sender = (int) $p['sender_id'];
     $others = array_diff(chat_member_ids($chatId), [$sender]);
     $f = row('SELECT * FROM fk_files WHERE id = ?', [$fileId]);
-    $path = $f ? storage_path($f['storage_name']) : '';
+    $path = storage_path($f['storage_name']);
     clearstatcache(true, $path);
-    $size = ($f && is_file($path)) ? (int) filesize($path) : 0;
+    $size = is_file($path) ? (int) filesize($path) : 0;
 
     if ($duration <= 0 && $size > 0) {
         // Dauer unbekannt (abgerissen): aus Start und letztem Tonstück schätzen
         $duration = max(0, (int) (filemtime($path) * 1000 - (int) $p['created_at'])) + 500;
     }
-    if ($cancel || !$f || $size < 600 || $duration < 350) {
-        if ($f) {
-            file_remove($f);
-        }
+    if ($cancel || $size < 600 || $duration < 350) {
+        q('DELETE FROM fk_ptt_live WHERE file_id = ?', [$fileId]);
+        file_remove($f);
         emit($others, 'ptt_end', ['chat_id' => $chatId, 'file_id' => $fileId, 'user_id' => $sender, 'cancelled' => true]);
         return null;
     }
@@ -74,8 +73,12 @@ function ptt_finalize(int $fileId, int $duration, ?array $waveform, bool $cancel
     if ($waveform) {
         $meta['waveform'] = $waveform;
     }
+    // Erst die Nachricht anlegen, dann den Live-Eintrag entfernen: so können
+    // Zuhörer den Rest der Aufnahme ohne Lücke weiter abholen.
+    $msg = post_message($chatId, $sender, 'ptt', '', $fileId, null, $meta);
+    q('DELETE FROM fk_ptt_live WHERE file_id = ?', [$fileId]);
     emit($others, 'ptt_end', ['chat_id' => $chatId, 'file_id' => $fileId, 'user_id' => $sender, 'cancelled' => false]);
-    return post_message($chatId, $sender, 'ptt', '', $fileId, null, $meta);
+    return $msg;
 }
 
 /** Funkspruch beginnen (Taste gedrückt). */

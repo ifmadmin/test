@@ -243,6 +243,7 @@ FK.app = {
     FK.rt.restart();
     if (document.visibilityState === 'visible') {
       FK.chat.markRead();
+      FK.call.onVisible();
     } else {
       FK.api('sys.away', {}).catch(() => {});
       if (FK.funk.tx) FK.funk.release();

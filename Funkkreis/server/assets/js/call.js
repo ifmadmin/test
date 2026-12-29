@@ -23,7 +23,7 @@ FK.call = {
     if (FK.funk.tx) FK.funk.release();
     FK.funk.stopRx();
     FK.player.stop();
-    const c = this.cur = { chatId, peerId: FK.peer(chat).id, video: !!video, role: 'caller', state: 'outgoing', cands: [], signals: [] };
+    const c = this.cur = { chatId, peerId: FK.peer(chat).id, video: !!video, role: 'caller', state: 'outgoing', cands: [], signals: [], speaker: true };
     this.show();
     try {
       await this.openMedia(c);
@@ -48,9 +48,15 @@ FK.call = {
     if (FK.funk.tx) FK.funk.release();
     FK.funk.stopRx();
     FK.player.stop();
-    this.cur = { id: call.id, chatId: call.chat_id, peerId: call.caller_id, video: !!call.video, role: 'callee', state: 'incoming', cands: [], signals: [] };
+    this.cur = { id: call.id, chatId: call.chat_id, peerId: call.caller_id, video: !!call.video, role: 'callee', state: 'incoming', cands: [], signals: [], speaker: true };
     this.show();
-    FK.sound.ring('incoming');
+    // In der Android-App klingelt im Hintergrund die Benachrichtigung des Systems
+    if (!(FK.native && document.visibilityState !== 'visible')) FK.sound.ring('incoming');
+  },
+
+  /** App wurde sichtbar, während es klingelt (z. B. nach Tippen auf die Benachrichtigung). */
+  onVisible() {
+    if (this.cur && this.cur.state === 'incoming' && !FK.sound.ringTimer) FK.sound.ring('incoming');
   },
 
   async accept() {

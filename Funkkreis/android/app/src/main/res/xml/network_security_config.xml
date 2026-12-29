@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nur verschlüsselte Verbindungen (HTTPS). Mikrofon und Kamera funktionieren
+     in der Web-Ansicht ohnehin nur über HTTPS. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+</network-security-config>
