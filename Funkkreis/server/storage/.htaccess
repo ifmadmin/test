@@ -1,0 +1,2 @@
+# Hochgeladene Dateien werden nur über die API (mit Rechteprüfung) ausgeliefert.
+Require all denied

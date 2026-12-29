@@ -1,0 +1,19 @@
+# Lokale Konfiguration und hochgeladene Dateien gehören nicht ins Repository
+server/api/config.php
+server/storage/*
+!server/storage/.htaccess
+!server/storage/index.html
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/keystore.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+.idea/
+*.iml
+.DS_Store

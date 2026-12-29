@@ -1,0 +1,15 @@
+# Nur index.php ist von außen aufrufbar – Konfiguration, Schema und Bibliotheken nicht.
+<FilesMatch "\.(sql|md|sample\.php)$|^config.*\.php$">
+  Require all denied
+</FilesMatch>
+
+# Antworten der API nicht komprimieren/puffern: wichtig für die Echtzeit-Abfrage und den Funk
+<IfModule mod_env.c>
+  SetEnv no-gzip 1
+</IfModule>
+
+# Manche Server reichen den Authorization-Header sonst nicht an PHP weiter
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+</IfModule>
