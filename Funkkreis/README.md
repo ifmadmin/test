@@ -1,0 +1,318 @@
+# Funkkreis
+
+Ein Messenger mit eingebautem Walkie-Talkie für einen festen, internen Kreis –
+betrieben auf dem **eigenen Server**, ohne fremde Dienste.
+
+![Chats, Gruppenchat, Funk und dunkles Design](docs/uebersicht.png)
+
+Geschrieben in **PHP, MySQL, HTML, CSS und JavaScript (jQuery)**. Die Android-App
+ist eine schlanke Hülle, die diese Web-App anzeigt und um das ergänzt, was eine
+Webseite allein nicht kann (Benachrichtigungen im Hintergrund, Kamera, Mikrofon).
+
+## Was die App kann
+
+| Bereich | Funktionen |
+|---|---|
+| **Chats** | Einzelchats, Gruppen, „Notizen an mich“, Emojis (mit deutscher Suche), Antworten/Zitieren, Reaktionen, Bearbeiten, Löschen (für alle / für mich), Weiterleiten, Sterne, Suche, Entwürfe |
+| **Medien** | Fotos (werden automatisch verkleinert), Videos, beliebige Dateien, Kamera, Standort, Bildbetrachter, Medienübersicht je Chat |
+| **Sprache** | Sprachnachrichten mit Wellenform und 1×/1,5×/2×-Wiedergabe |
+| **Funk** | Walkie-Talkie: Taste halten, beim Gegenüber macht es „düdüt“ und der Funkspruch ist **live** zu hören (ca. 1 Sekunde Verzögerung). Danach steht er als Sprachnachricht im Chat. Funktioniert in Einzelchats und Gruppen. |
+| **Anrufe** | Sprach- und Videoanrufe zwischen zwei Personen (WebRTC, direkt von Gerät zu Gerät) |
+| **Status** | Haken für gesendet/zugestellt/gelesen, „schreibt …“, online / zuletzt online |
+| **Ordnung** | Anheften, Stummschalten, Archivieren, Verlauf leeren, Filter „Ungelesen“ und „Gruppen“ |
+| **Gruppen** | Mitglieder hinzufügen/entfernen, Admins, Name, Beschreibung, Bild |
+| **Konto** | Profilbild, mehrere Geräte gleichzeitig, Geräte abmelden, Passwort ändern |
+| **Verwaltung** | Einladungscode, Benutzer sperren, Passwörter zurücksetzen, Admin-Rechte |
+| **Aussehen** | Helles und dunkles Design, sechs Akzentfarben, Handy- und PC-Ansicht |
+
+## Aufbau
+
+```
+Funkkreis/
+├── server/     Die App selbst – kommt auf den Webspace (PHP + MySQL)
+│   ├── index.php            Startseite (HTML-Grundgerüst)
+│   ├── api/                 Die Server-Seite (PHP)
+│   │   ├── config.sample.php   Vorlage für die Konfiguration
+│   │   ├── schema.sql          Datenbanktabellen (werden automatisch angelegt)
+│   │   ├── index.php           Einstieg: api/?a=bereich.aktion
+│   │   ├── lib/                Datenbank, Anmeldung, Datenmodell
+│   │   └── actions/            Je Bereich eine Datei: auth, chats, messages, files, ptt, calls …
+│   ├── assets/              CSS, JavaScript (jQuery), Schrift, Icons
+│   └── storage/             Hochgeladene Dateien (von außen nicht erreichbar)
+└── android/    Die Android-Hülle (Kotlin, Gradle)
+```
+
+Es gibt **keinen Build-Schritt** für den Server: kein Node, kein Composer. Dateien
+hochladen, Datenbank eintragen, fertig. Wer etwas ändern will, bearbeitet direkt die
+PHP-, CSS- und JS-Dateien.
+
+---
+
+## 1. Server einrichten
+
+### Voraussetzungen
+
+- Webspace mit **PHP 8.0 oder neuer** (Erweiterungen: `pdo_mysql`, `mbstring`, `fileinfo`, `json`)
+- **MySQL 5.7+** oder MariaDB 10.3+
+- **HTTPS** (zwingend: Mikrofon und Kamera gibt der Browser nur über HTTPS frei)
+- Apache (die mitgelieferten `.htaccess`-Dateien regeln den Rest) oder nginx (siehe unten)
+
+### Schritte
+
+1. Den Inhalt des Ordners `server/` auf den Webspace laden, z. B. nach
+   `https://chat.example.de/` oder in einen Unterordner wie `https://example.de/funk/`.
+2. Eine leere MySQL-Datenbank samt Benutzer anlegen.
+3. `api/config.sample.php` nach `api/config.php` kopieren und die Zugangsdaten eintragen.
+4. Der Ordner `storage/` muss für PHP **beschreibbar** sein.
+5. Die Adresse im Browser öffnen. Die Tabellen (Präfix `fk_`) werden beim ersten
+   Aufruf automatisch angelegt.
+6. **Registrieren** – die erste Person wird Administrator und braucht keinen Code.
+7. Unter *Einstellungen › Verwaltung* steht der **Einladungscode**. Den bekommen alle,
+   die mitmachen sollen. Er lässt sich dort jederzeit neu erzeugen oder sperren.
+
+> **Tipp:** Am sichersten liegt der Dateiordner außerhalb des Web-Verzeichnisses.
+> Dazu in `config.php` bei `storage_dir` einen anderen Pfad eintragen.
+
+### nginx
+
+nginx kennt keine `.htaccess`. Diese Regeln übernehmen den Schutz:
+
+```nginx
+location ~ ^/(storage|api/lib|api/actions)/ { deny all; }
+location ~ ^/api/(config.*\.php|schema\.sql)$ { deny all; }
+location ~ /\. { deny all; }
+location ~ \.php$ {
+    include fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+    fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+    fastcgi_read_timeout 90s;      # die Echtzeit-Abfrage bleibt bis zu 25 s offen
+}
+```
+
+---
+
+## 2. Android-App
+
+Die App fragt beim ersten Start einmal nach der **Server-Adresse** und merkt sie sich.
+
+### Fertige APK herunterladen
+
+Bei jeder Änderung im Ordner `android/` baut GitHub die App automatisch:
+**GitHub › Actions › „Funkkreis Android-App“ › letzter Lauf › Artifacts › `Funkkreis-APK`**.
+Die ZIP-Datei enthält `Funkkreis.apk`. Aufs Handy kopieren, antippen und die
+Installation aus „unbekannter Quelle“ erlauben.
+
+### Selbst bauen
+
+```bash
+cd Funkkreis/android
+./gradlew assembleRelease
+# Ergebnis: app/build/outputs/apk/release/app-release.apk
+```
+
+Benötigt werden Java 17 und das Android SDK (z. B. über Android Studio).
+
+### Server-Adresse fest einbauen (optional)
+
+Damit niemand die Adresse eintippen muss: in `android/gradle.properties`
+
+```
+funkkreis.serverUrl=https://chat.example.de/
+```
+
+eintragen – oder den Build auf GitHub von Hand starten (*Run workflow*) und die
+Adresse dort angeben.
+
+### Eigene Signatur (empfohlen)
+
+Android installiert ein Update nur über die alte App, wenn beide mit **demselben
+Schlüssel** signiert sind. Ohne eigene Signatur erzeugt jeder GitHub-Lauf einen neuen
+Debug-Schlüssel – dann muss die alte App vor einem Update deinstalliert werden.
+
+Einmalig einen Schlüssel erzeugen und **gut aufbewahren**:
+
+```bash
+keytool -genkeypair -v -keystore funkkreis.jks -alias funkkreis \
+        -keyalg RSA -keysize 2048 -validity 10000
+base64 -w0 funkkreis.jks      # Ausgabe für das Secret unten
+```
+
+Auf GitHub unter *Settings › Secrets and variables › Actions* vier Secrets anlegen:
+`FUNKKREIS_KEYSTORE_BASE64`, `FUNKKREIS_KEYSTORE_PASSWORD`, `FUNKKREIS_KEY_ALIAS`,
+`FUNKKREIS_KEY_PASSWORD`. Der Schlüssel gehört **nicht** ins Repository.
+
+### Hintergrundbetrieb
+
+Damit Nachrichten, Anrufe und Funksprüche auch ankommen, wenn die App nicht offen
+ist, läuft ein kleiner Dienst mit, der die Verbindung zum eigenen Server hält
+(Dauerhinweis „Funkkreis ist empfangsbereit“). **Google-Dienste (Firebase) werden
+nicht verwendet** – es fließen keine Daten an Dritte.
+
+- Nach der Anmeldung einmal *Einstellungen › Akku-Optimierung ausschalten* antippen.
+  Manche Hersteller (Xiaomi, Huawei, Samsung …) beenden Hintergrund-Apps sonst sehr
+  eifrig; ggf. zusätzlich „Autostart“ erlauben.
+- Liegt die App nur im Hintergrund, ist sie darauf ausgelegt, Funksprüche weiterhin
+  **live** abzuspielen. Wurde sie ganz geschlossen, piept das Handy beim Funkspruch und
+  spielt ihn direkt **nach dem Ende** ab.
+
+### Ohne APK: als Web-App
+
+Die Adresse lässt sich auch einfach in Chrome öffnen und über
+*Menü › Zum Startbildschirm hinzufügen* wie eine App ablegen. Am PC läuft Funkkreis
+in jedem aktuellen Browser. Im Browser gibt es Benachrichtigungen nur, solange die
+Seite geöffnet ist.
+
+![Funkkreis am PC](docs/pc.png)
+
+---
+
+## 3. Bedienung in Kürze
+
+- **Funk:** Im Reiter *Funk* einen Kanal (Chat oder Gruppe) wählen und den großen Knopf
+  **gedrückt halten**. Loslassen beendet den Funkspruch. In jedem Chat gibt es rechts
+  neben dem Textfeld zusätzlich eine kleine Funk-Taste. Wer nicht mithören möchte,
+  schaltet das je Kanal mit dem Lautsprecher-Symbol ab. Am PC ist im Funk-Reiter die
+  **Leertaste** die Sprechtaste.
+- **Sprachnachricht:** Mikrofon antippen, sprechen, Senden antippen.
+- **Nachricht lange drücken** (am PC: Rechtsklick): Reagieren, Antworten, Weiterleiten,
+  Bearbeiten, Löschen … Nach rechts wischen = antworten.
+- **Chat lange drücken:** Anheften, Stummschalten, Archivieren, Verlauf leeren.
+- **Text hervorheben:** `*fett*`, `_kursiv_`, `~durchgestrichen~`, `` `Code` ``.
+
+---
+
+## 4. Konfiguration (`api/config.php`)
+
+| Einstellung | Bedeutung |
+|---|---|
+| `db` | Zugangsdaten der MySQL-Datenbank |
+| `app_name` | Name in Titelzeile und Anmeldung |
+| `storage_dir` | Ablageort der hochgeladenen Dateien |
+| `max_upload_mb` | Größte erlaubte Datei (Standard 200 MB). Hochgeladen wird in 1-MB-Stücken, `upload_max_filesize` der `php.ini` spielt keine Rolle. |
+| `poll_timeout` | Sekunden, die die Echtzeit-Abfrage offen bleibt (Standard 25). `0` = kurzes Polling, siehe unten. |
+| `poll_interval_ms` | Wie oft der Server währenddessen in die Datenbank schaut (Standard 300 ms) |
+| `short_poll_ms` | Abstand der Abfragen beim kurzen Polling (Standard 2500 ms) |
+| `ice_servers` | STUN-/TURN-Server für Anrufe |
+| `session_days` | Gültigkeit einer Anmeldung (Standard 180 Tage) |
+| `ptt_max_seconds`, `voice_max_seconds` | Höchstdauer von Funkspruch bzw. Sprachnachricht |
+| `debug` | Ausführliche Fehlermeldungen (nur zum Testen) |
+
+### Echtzeit und Hosting
+
+Funkkreis braucht keinen WebSocket-Server. Stattdessen hält jede geöffnete App
+eine Anfrage offen, bis etwas passiert (**Long-Polling**). Das funktioniert auf
+gewöhnlichem PHP-Webspace, belegt aber **pro geöffneter App einen PHP-Prozess**.
+
+- Für kleine Kreise ist das unkritisch. Erlaubt der Hoster nur wenige gleichzeitige
+  PHP-Prozesse (manche Shared-Hosting-Tarife: 10–20), kann es bei vielen gleichzeitig
+  aktiven Geräten eng werden.
+- Abhilfe: `'poll_timeout' => 0` setzen. Dann fragt jede App alle 2,5 Sekunden kurz
+  nach. Nachrichten kommen etwas später an, der Funk startet mit bis zu 2,5 Sekunden
+  Verzögerung, läuft danach aber genauso flüssig.
+- Auf einem eigenen Server (vServer) einfach die Zahl der PHP-Prozesse erhöhen
+  (`pm.max_children` bei PHP-FPM).
+
+### Anrufe: STUN und TURN
+
+Bei einem Anruf verbinden sich die beiden Geräte direkt. Damit sie sich über das
+Internet finden, hilft ein **STUN-Server** (voreingestellt: `stun.cloudflare.com`;
+er erfährt dabei nur die IP-Adressen, keine Inhalte). In manchen Mobilfunk- und
+Firmennetzen klappt die direkte Verbindung trotzdem nicht – dann wird ein eigener
+**TURN-Server** (z. B. [coturn](https://github.com/coturn/coturn)) benötigt und in
+`ice_servers` eingetragen. Im selben WLAN/VPN funktionieren Anrufe auch ganz ohne.
+
+Der **Funk** ist davon unabhängig: Er läuft immer über den eigenen Server und
+funktioniert in jedem Netz.
+
+---
+
+## 5. Sicherheit und Datenschutz
+
+- Alle Daten (Nachrichten, Dateien, Konten) liegen ausschließlich in der eigenen
+  Datenbank bzw. im Ordner `storage/`. Es werden keine Dienste Dritter eingebunden –
+  auch Schrift, Icons und jQuery werden vom eigenen Server geladen.
+- Passwörter werden nur als Hash gespeichert (`password_hash`), Sitzungen als
+  SHA-256-Hash eines Zufallswerts in einem `HttpOnly`-Cookie.
+- Jede Abfrage prüft, ob man Mitglied des betreffenden Chats ist. Dateien werden nur
+  über die API nach dieser Prüfung ausgeliefert; unbekannte Dateitypen (HTML, SVG …)
+  grundsätzlich nur als Download.
+- Schutz gegen eingeschleusten Code (XSS) durch konsequentes Maskieren und eine
+  strenge Content-Security-Policy; Schutz gegen fremde Formulare (CSRF) durch
+  Pflicht-Header und `SameSite`-Cookie; Bremse gegen Passwort-Raten.
+- **Wichtig zu wissen:** Die Übertragung ist per HTTPS verschlüsselt, die Nachrichten
+  liegen aber lesbar in der Datenbank (keine Ende-zu-Ende-Verschlüsselung wie bei
+  WhatsApp oder Signal). Wer Zugriff auf Server und Datenbank hat, kann mitlesen.
+- Regelmäßig sichern: die Datenbank **und** den Ordner `storage/`.
+
+---
+
+## 6. Weiterentwickeln
+
+Die API ist bewusst einfach gehalten: `api/?a=messages.send` ruft die Funktion
+`api_messages_send()` in `api/actions/messages.php` auf. Daten kommen als JSON und
+gehen als JSON zurück.
+
+**Neue Aktion hinzufügen** – Beispiel `api/?a=chats.hello`:
+
+```php
+// in api/actions/chats.php
+function api_chats_hello(): array
+{
+    $me = require_user();                    // bricht ab, wenn niemand angemeldet ist
+    return ['text' => 'Hallo ' . $me['display_name']];
+}
+```
+
+```js
+// im Browser
+FK.api('chats.hello').then(function (r) { FK.ui.toast(r.text); });
+```
+
+**Echtzeit:** `emit([$userId, …], 'typ', [...])` legt ein Ereignis in die Tabelle
+`fk_events`; die Apps holen es über `sys.poll` ab und `assets/js/realtime.js`
+verteilt es an die zuständige Stelle.
+
+| Datei in `assets/js/` | Aufgabe |
+|---|---|
+| `core.js` | API-Aufrufe, Formatierung, Datenhaltung (`FK.state`) |
+| `ui.js` | Dialoge, Menüs, Hinweise, Zurück-Taste |
+| `chatlist.js` | Chatliste, Kontakte, Reiter |
+| `chatview.js` | Geöffneter Chat: anzeigen, schreiben, senden |
+| `media.js` | Bilder verkleinern, Hochladen, Mikrofon, Player, Bildbetrachter |
+| `funk.js` | Walkie-Talkie (senden und live empfangen) |
+| `call.js` | Sprach- und Videoanrufe |
+| `emoji.js`, `sound.js` | Emoji-Auswahl, Töne (werden im Browser erzeugt) |
+| `settings.js` | Einstellungen, Profil, Gruppeninfo, Verwaltung |
+| `realtime.js`, `app.js` | Echtzeit-Schleife, Start und Anmeldung |
+
+Farben und Abstände stehen als Variablen ganz oben in `assets/css/app.css`.
+
+---
+
+## 7. Stand der Tests
+
+Automatisch im Browser (Chromium) mit mehreren gleichzeitig angemeldeten Benutzern
+geprüft, sowohl mit dem PHP-Testserver als auch unter Apache in einem Unterordner
+(PHP 8.3, MySQL 8.0):
+
+- Registrierung mit Einladungscode, Anmeldung, mehrere Geräte, Sperren von Konten
+- Text, Fotos, Videos, Dateien, Standort, Sprachnachrichten, Antworten, Reaktionen,
+  Bearbeiten, Löschen, Weiterleiten, Suche, Lesebestätigungen, Gruppenverwaltung
+- Funk: Live-Empfang während des Sprechens, belegter Kanal, Abbruch, späteres Abspielen
+- Sprach- und Videoanruf einschließlich Ablehnen und verpasstem Anruf
+- Zugriffsschutz (fremde Chats und Dateien), eingeschleuster Code, gefährliche Dateien
+- Kurzes Polling und Wiederverbinden nach einem Serverausfall
+
+**Noch nicht auf einem echten Gerät erprobt** ist die Android-Hülle: Sie lässt sich
+fehlerfrei bauen, und ihre Schnittstellen zur Web-App sind getestet – das Verhalten
+im Hintergrund (Benachrichtigungen, Funk bei geschlossener App, Lautsprecher-Umschaltung
+bei Anrufen) muss sich aber auf den eigenen Handys noch bewähren, da sich Hersteller
+hier unterschiedlich verhalten. Anrufe über Mobilfunk hängen zusätzlich vom Netz ab
+(siehe TURN).
+
+---
+
+## Verwendete freie Bausteine
+
+jQuery (MIT), Lucide Icons (ISC), emojibase (MIT), Schrift Figtree (SIL OFL 1.1).
+Die Lizenztexte liegen in `server/assets/LICENSES.txt` und `server/assets/fonts/OFL.txt`.

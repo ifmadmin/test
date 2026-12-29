@@ -229,8 +229,11 @@ FK.media.waveform = function (levels, n) {
     for (let j = a; j < b && j < levels.length; j++) max = Math.max(max, levels[j]);
     out.push(max);
   }
-  const peak = Math.max(0.05, ...out);
-  return out.map((v) => Math.max(6, Math.round((v / peak) * 100)));
+  // Auf einen typischen lauten Wert beziehen (nicht auf den einen lautesten Knacks),
+  // damit die Wellenform auch bei leiser Sprache lebendig aussieht.
+  const sorted = out.slice().sort((a, b) => a - b);
+  const ref = Math.max(0.05, sorted[Math.floor(sorted.length * 0.9)]);
+  return out.map((v) => Math.max(8, Math.round(Math.pow(Math.min(1, v / ref), 0.6) * 100)));
 };
 
 /* ---------- Sprachnachricht aufnehmen ------------------------------------- */
