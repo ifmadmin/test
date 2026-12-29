@@ -28,6 +28,10 @@ function auth(): ?array
         return null;
     }
     $now = now_ms();
+    if ($now - (int) $r['last_used_at'] > (int) cfg('session_days') * 86400 * 1000) {
+        q('DELETE FROM fk_sessions WHERE id = ?', [$r['session_id']]);      // zu lange unbenutzt
+        return null;
+    }
     if ($now - (int) $r['last_used_at'] > 300000) {
         q('UPDATE fk_sessions SET last_used_at = ? WHERE id = ?', [$now, $r['session_id']]);
     }
@@ -101,9 +105,21 @@ function check_csrf(): void
     if ($origin !== '' && $origin !== 'null') {
         $oh = parse_url($origin, PHP_URL_HOST);
         $op = parse_url($origin, PHP_URL_PORT);
-        $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
         $originHost = $oh . ($op ? ':' . $op : '');
-        if (strcasecmp($originHost, $host) !== 0 && strcasecmp((string) $oh, $host) !== 0) {
+        // Hinter einem Reverse-Proxy steht der öffentliche Name in X-Forwarded-Host
+        $hosts = [(string) ($_SERVER['HTTP_HOST'] ?? '')];
+        foreach (explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_HOST'] ?? '')) as $h) {
+            if (trim($h) !== '') {
+                $hosts[] = trim($h);
+            }
+        }
+        $match = false;
+        foreach ($hosts as $host) {
+            if (strcasecmp($originHost, $host) === 0 || strcasecmp((string) $oh, $host) === 0) {
+                $match = true;
+            }
+        }
+        if (!$match) {
             fail('csrf', 'Ungültige Herkunft der Anfrage.', 403);
         }
     }

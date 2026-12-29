@@ -274,7 +274,28 @@ function emit(array $userIds, string $type, array $payload): void
         $parts[] = '(?,?,?,?)';
         array_push($params, $uid, $type, $json, $now);
     }
-    q($sql . implode(',', $parts), $params);
+    // Ereignisse streng nacheinander eintragen. Die Apps merken sich nur die ID des
+    // letzten Ereignisses; würden zwei Anfragen gleichzeitig schreiben, könnte eine
+    // höhere ID vor einer niedrigeren sichtbar werden und ein Ereignis ginge verloren.
+    $lock = event_lock_name();
+    $locked = (int) val('SELECT GET_LOCK(?, 5)', [$lock]) === 1;
+    try {
+        q($sql . implode(',', $parts), $params);
+    } finally {
+        if ($locked) {
+            q('SELECT RELEASE_LOCK(?)', [$lock]);
+        }
+    }
+}
+
+/** Name der Sperre für emit(); je Datenbank eindeutig, da MySQL-Sperren serverweit gelten. */
+function event_lock_name(): string
+{
+    static $name = null;
+    if ($name === null) {
+        $name = 'fk_events_' . substr(md5((string) (cfg('db')['name'] ?? '')), 0, 12);
+    }
+    return $name;
 }
 
 /** IDs aller aktiven Benutzer (interner Kreis: jeder kennt jeden). */
