@@ -52,6 +52,8 @@ function api_sys_bootstrap(): array
             'invite_code'    => $me['is_admin'] ? (string) setting('invite_code', '') : null,
             // Öffentlicher Schlüssel für Web-Push (null = vom Server nicht unterstützt)
             'push_key'       => ($k = push_keys()) ? $k['public'] : null,
+            // Angaben zur abgelegten funkkreis.apk (für die Aktualisierung der Android-App)
+            'app'            => apk_info(),
         ],
     ];
 }
@@ -166,6 +168,13 @@ function api_sys_poll(): void
         $out = add_notification_texts($out, $uid);
     }
     json_out(['cursor' => $cursor, 'events' => $out, 'online' => online_user_ids()]);
+}
+
+/** Welche Version der Android-App liegt auf dem Server? (Abfrage der App nach Aktualisierungen) */
+function api_sys_app(): array
+{
+    require_user();
+    return ['app' => apk_info()];
 }
 
 /** "schreibt gerade …" an die anderen Mitglieder melden. */

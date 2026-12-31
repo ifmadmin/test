@@ -3,7 +3,7 @@
  * Funkkreis – Kernfunktionen: Konfiguration, Datenbank, Ein-/Ausgabe.
  */
 
-const FK_VERSION = '1.2.0';
+define('FK_VERSION', (string) (require __DIR__ . '/../version.php'));
 const FK_SCHEMA  = 3;
 const FK_COOKIE  = 'fk_session';
 
@@ -71,6 +71,7 @@ function cfg(?string $key = null, $default = null)
             'ptt_max_seconds'   => 120,
             'voice_max_seconds' => 600,
             'call_max_participants' => 8,
+            'apk_file'          => 'funkkreis.apk',
             'push_contact'      => '',
             'push_hosts'        => [],
             'debug'             => false,

@@ -83,6 +83,19 @@ class Bridge(private val activity: MainActivity) {
     @JavascriptInterface
     fun appVersion(): String = BuildConfig.VERSION_NAME
 
+    /** Fortlaufende Versionsnummer – damit erkennt die Web-App, ob auf dem Server eine neuere APK liegt. */
+    @JavascriptInterface
+    fun appVersionCode(): Int = BuildConfig.VERSION_CODE
+
+    /**
+     * Neue Version vom eigenen Server laden und installieren.
+     * url: Adresse der APK (relativ zum Server), sha256: erwartete Prüfsumme (darf leer sein).
+     */
+    @JavascriptInterface
+    fun installUpdate(url: String, sha256: String) {
+        if (trusted()) activity.runOnUiThread { activity.startUpdate(url, sha256) }
+    }
+
     @JavascriptInterface
     fun openBatterySettings() {
         if (trusted()) activity.runOnUiThread { activity.openBatterySettings() }

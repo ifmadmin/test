@@ -10,11 +10,25 @@ $cfgFile = __DIR__ . '/api/config.php';
 $cfg = is_file($cfgFile) ? (array) require $cfgFile : [];
 $appName = htmlspecialchars((string) ($cfg['app_name'] ?? 'Funkkreis'), ENT_QUOTES, 'UTF-8');
 
-/** Hängt das Änderungsdatum an, damit Browser nach einem Update frische Dateien laden. */
+$versionFile = __DIR__ . '/api/version.php';
+$version = is_file($versionFile) ? (string) require $versionFile : '';
+
+// Die App hängt "?fresh=…" an, wenn sie einen unvollständigen Stand bemerkt hat und
+// alle Dateien garantiert frisch (am Zwischenspeicher vorbei) laden möchte.
+$fresh = preg_replace('/\D/', '', (string) ($_GET['fresh'] ?? ''));
+
+/**
+ * Hängt Änderungsdatum UND Größe an die Adresse einer Datei an. Dadurch lädt der
+ * Browser nach einem Update frische Dateien – und eine Datei, die während des
+ * Hochladens erst halb geschrieben war, bekommt später eine andere Adresse.
+ */
 function asset(string $path): string
 {
-    $t = @filemtime(__DIR__ . '/' . $path);
-    return $path . '?v=' . ($t ?: '1');
+    global $fresh;
+    $file = __DIR__ . '/' . $path;
+    clearstatcache(true, $file);
+    $key = ((int) @filemtime($file)) . '-' . ((int) @filesize($file));
+    return $path . '?v=' . $key . ($fresh !== '' ? '&r=' . substr($fresh, 0, 15) : '');
 }
 
 header('Content-Type: text/html; charset=utf-8');
@@ -46,7 +60,7 @@ header('Cache-Control: no-cache');
 <link rel="preload" href="assets/fonts/figtree-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="<?= asset('assets/css/app.css') ?>">
 </head>
-<body data-app-name="<?= $appName ?>" data-configured="<?= $cfg ? '1' : '0' ?>">
+<body data-app-name="<?= $appName ?>" data-configured="<?= $cfg ? '1' : '0' ?>" data-version="<?= htmlspecialchars($version, ENT_QUOTES, 'UTF-8') ?>">
 <?php readfile(__DIR__ . '/assets/img/icons.svg'); ?>
 
 <!-- Ladebildschirm -->
@@ -282,6 +296,7 @@ header('Cache-Control: no-cache');
 <script src="<?= asset('assets/js/gcall.js') ?>"></script>
 <script src="<?= asset('assets/js/settings.js') ?>"></script>
 <script src="<?= asset('assets/js/push.js') ?>"></script>
+<script src="<?= asset('assets/js/update.js') ?>"></script>
 <script src="<?= asset('assets/js/realtime.js') ?>"></script>
 <script src="<?= asset('assets/js/app.js') ?>"></script>
 </body>

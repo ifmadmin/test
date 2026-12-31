@@ -51,7 +51,11 @@ FK.settings = {
         row('shield', 'Benutzer & Einladungen', 'Einladungscode, Konten sperren, Passwörter zurücksetzen', chev, 'data-act="admin"') + '</div>';
     }
     if (FK.native) {
+      const upd = FK.update.available();
       html += '<div class="set-label">Android-App</div><div class="set-group">' +
+        row('refresh-cw', 'App-Version ' + FK.esc(FK.update.installedName()),
+          upd ? 'Version ' + FK.esc(FK.update.info().name) + ' ist verfügbar – tippen zum Aktualisieren' : 'Tippen, um nach einer neuen Version zu suchen',
+          upd ? '<span class="badge">Neu</span>' : chev, 'data-act="update"') +
         row('battery-charging', 'Akku-Optimierung ausschalten', 'Damit Nachrichten und Funk auch im Hintergrund ankommen', chev, 'data-act="battery"') +
         row('bell', 'Benachrichtigungen einrichten', 'Töne und Anzeige in den Android-Einstellungen', chev, 'data-act="native-notify"') +
         row('server', 'Server wechseln', '', chev, 'data-act="server"') + '</div>';
@@ -360,6 +364,9 @@ $(function () {
         }
         break;
       case 'install': FK.push.showInstallHelp(); break;
+      case 'update':
+        if (FK.update.available()) FK.update.offer(true); else FK.update.check(true);
+        break;
       case 'battery': try { FK.native.openBatterySettings(); } catch (e) { /* ältere App */ } break;
       case 'native-notify': try { FK.native.openNotificationSettings(); } catch (e) { /* ältere App */ } break;
       case 'server':

@@ -1,20 +1,21 @@
 # Baut die Android-App "Funkkreis" und stellt die APK zum Herunterladen bereit.
 #
-# Die fertige APK gibt es an zwei Stellen:
-#   - als direkten Download unter  Releases  (ohne Anmeldung, zum Weitergeben)
+# Die fertige APK (funkkreis.apk) gibt es an zwei Stellen:
+#   - als direkten Download unter  Releases  (ohne Anmeldung)
 #   - unter  Actions > (letzter Lauf) > Artifacts  (jeder einzelne Lauf)
 #
-# Ein neuer Release entsteht automatisch, sobald die Versionsnummer
-# (versionName in Funkkreis/android/app/build.gradle.kts) erhöht wird.
+# FESTE SIGNATUR – wichtig für Aktualisierungen
+# Android ersetzt eine installierte App nur durch eine neue Version, die mit
+# DEMSELBEN Schlüssel signiert ist. Dafür muss der Schlüssel einmalig hinterlegt
+# werden:  Settings > Secrets and variables > Actions > New repository secret
+#     Name:    FUNKKREIS_SIGNING
+#     Secret:  die eine lange Zeile aus der Datei "github-secret.txt"
+#              (Aufbau:  Schlüsselname:Passwort:Keystore-als-Base64)
+# Ohne dieses Secret wird nur zur Probe gebaut (Debug-Schlüssel) und KEIN
+# Release angelegt, denn eine so signierte App ließe sich nicht aktualisieren.
 #
-# Optional – eigene Signatur (empfohlen, damit sich Updates über die alte App
-# installieren lassen). Dazu unter  Settings > Secrets and variables > Actions
-# diese vier Secrets anlegen:
-#   FUNKKREIS_KEYSTORE_BASE64     Inhalt der .jks-Datei, base64-kodiert
-#   FUNKKREIS_KEYSTORE_PASSWORD   Passwort des Keystores
-#   FUNKKREIS_KEY_ALIAS           Name des Schlüssels
-#   FUNKKREIS_KEY_PASSWORD        Passwort des Schlüssels
-# Ohne diese Secrets wird mit einem bei jedem Lauf neu erzeugten Debug-Schlüssel signiert.
+# Ein neuer Release entsteht, sobald die Versionsnummer (versionCode und
+# versionName in Funkkreis/android/app/build.gradle.kts) erhöht wird.
 name: Funkkreis Android-App
 
 on:
@@ -36,6 +37,8 @@ jobs:
   build:
     name: APK bauen
     runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
     defaults:
       run:
         working-directory: Funkkreis/android
@@ -49,24 +52,43 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Signatur vorbereiten (falls Secrets vorhanden)
+      - name: Signatur vorbereiten
+        id: signing
         env:
+          SIGNING: ${{ secrets.FUNKKREIS_SIGNING }}
           KEYSTORE_BASE64: ${{ secrets.FUNKKREIS_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.FUNKKREIS_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.FUNKKREIS_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.FUNKKREIS_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/funkkreis.jks"
-            echo "FUNKKREIS_KEYSTORE=$RUNNER_TEMP/funkkreis.jks" >> "$GITHUB_ENV"
-            echo "Eigene Signatur wird verwendet."
+          # Variante 1: ein einziges Secret  "Schlüsselname:Passwort:Base64"
+          if [ -n "$SIGNING" ]; then
+            KEY_ALIAS="${SIGNING%%:*}"
+            REST="${SIGNING#*:}"
+            KEYSTORE_PASSWORD="${REST%%:*}"
+            KEY_PASSWORD="$KEYSTORE_PASSWORD"
+            KEYSTORE_BASE64="${REST#*:}"
+          fi
+          # Variante 2: vier einzelne Secrets (FUNKKREIS_KEYSTORE_BASE64 usw.)
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "::add-mask::$KEYSTORE_PASSWORD"
+            echo "$KEYSTORE_BASE64" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/funkkreis.jks"
+            {
+              echo "FUNKKREIS_KEYSTORE=$RUNNER_TEMP/funkkreis.jks"
+              echo "FUNKKREIS_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "FUNKKREIS_KEY_ALIAS=$KEY_ALIAS"
+              echo "FUNKKREIS_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            } >> "$GITHUB_ENV"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Feste Signatur wird verwendet."
           else
-            echo "Keine Signatur-Secrets gefunden – es wird mit dem Debug-Schlüssel signiert."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Kein Signatur-Secret hinterlegt (FUNKKREIS_SIGNING). Es wird nur zur Probe mit dem Debug-Schlüssel gebaut und kein Release angelegt."
           fi
 
       - name: APK bauen
         env:
           SERVER_URL: ${{ inputs.server_url }}
-          FUNKKREIS_KEYSTORE_PASSWORD: ${{ secrets.FUNKKREIS_KEYSTORE_PASSWORD }}
-          FUNKKREIS_KEY_ALIAS: ${{ secrets.FUNKKREIS_KEY_ALIAS }}
-          FUNKKREIS_KEY_PASSWORD: ${{ secrets.FUNKKREIS_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           # Ohne Angabe gilt die Adresse aus gradle.properties
@@ -75,18 +97,20 @@ jobs:
           else
             ./gradlew --no-daemon --stacktrace assembleRelease
           fi
-          cp app/build/outputs/apk/release/app-release.apk Funkkreis.apk
+          cp app/build/outputs/apk/release/app-release.apk funkkreis.apk
 
       - name: APK bereitstellen
         uses: actions/upload-artifact@v4
         with:
           name: Funkkreis-APK
-          path: Funkkreis/android/Funkkreis.apk
+          path: Funkkreis/android/funkkreis.apk
           if-no-files-found: error
 
   release:
     name: Download-Link bereitstellen
     needs: build
+    # Nur fest signierte Versionen veröffentlichen (siehe Hinweis ganz oben)
+    if: needs.build.outputs.signed == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write        # nur dieser Schritt darf einen Release anlegen
@@ -114,15 +138,18 @@ jobs:
           cat > notes.md <<'NOTES'
           **Funkkreis für Android**
 
-          1. `Funkkreis.apk` unten herunterladen (am besten direkt auf dem Handy).
+          1. `funkkreis.apk` unten herunterladen (am besten direkt auf dem Handy).
           2. Die Datei antippen und die Installation aus „unbekannter Quelle“ erlauben.
           3. App öffnen, anmelden bzw. mit dem Einladungscode registrieren.
           4. Mikrofon und Benachrichtigungen erlauben, danach unter *Einstellungen* einmal
              „Akku-Optimierung ausschalten“ antippen.
 
-          Hinweis zu Updates: Ist bereits eine ältere Version installiert und lässt sich diese
-          nicht aktualisieren, die alte App vorher deinstallieren.
+          Für den eigenen Server: Die Datei als `funkkreis.apk` in den Hauptordner der
+          Funkkreis-Installation legen. Installierte Apps bieten dann von selbst „Aktualisieren“ an.
+
+          Hinweis: Versionen bis 1.0.1 müssen einmalig deinstalliert werden, bevor diese
+          Version installiert werden kann (sie waren noch nicht dauerhaft signiert).
           NOTES
           sed -i 's/^          //' notes.md
-          gh release create "$TAG" dist/Funkkreis.apk --target "$GITHUB_SHA" \
+          gh release create "$TAG" dist/funkkreis.apk --target "$GITHUB_SHA" \
             --title "Funkkreis $VERSION (Android)" --notes-file notes.md

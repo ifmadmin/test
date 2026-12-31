@@ -6,8 +6,54 @@ FK.app = {
 
   /* ---------- Start --------------------------------------------------------- */
 
+  /**
+   * Ist die App vollständig und aus einem Guss geladen? Während auf dem Server ein
+   * Update eingespielt wird, kann ein Gerät kurzzeitig alte und neue (oder erst halb
+   * kopierte) Dateien gemischt erhalten. Rückgabe: '' = alles in Ordnung, sonst der Grund.
+   */
+  consistent() {
+    const parts = { ui: 'ui.js', sound: 'sound.js', media: 'media.js', emoji: 'emoji.js', list: 'chatlist.js', chat: 'chatview.js',
+      funk: 'funk.js', call: 'call.js', gcall: 'gcall.js', settings: 'settings.js', push: 'push.js', update: 'update.js', rt: 'realtime.js' };
+    const missing = Object.keys(parts).filter((k) => !FK[k]).map((k) => parts[k]);
+    if (missing.length) return 'Nicht geladen: ' + missing.join(', ');
+    const page = document.body.dataset.version || '';
+    if (page !== FK.VERSION) return 'Startseite (' + (page || 'alt') + ') und Programm (' + FK.VERSION + ') passen nicht zusammen';
+    return '';
+  },
+
+  /**
+   * Unvollständiger Stand: kurz warten und alles frisch laden (am Zwischenspeicher vorbei).
+   * Nach mehreren vergeblichen Versuchen wird der Grund angezeigt.
+   */
+  heal(reason) {
+    let n = 0;
+    try { n = +sessionStorage.getItem('fk_heal') || 0; } catch (e) { /* kein Speicher */ }
+    if (n >= 8) {
+      try { sessionStorage.removeItem('fk_heal'); } catch (e) { /* egal */ }
+      $('#boot').addClass('has-error').removeClass('is-done');
+      $('#bootMsg').html('Die App konnte nicht vollständig geladen werden.<br><small>' + FK.esc(reason) + '</small><br><br>' +
+        '<button class="btn btn-primary btn-s" id="bootRetry">Erneut versuchen</button>');
+      $('#bootRetry').on('click', () => location.replace(location.pathname + '?fresh=' + Date.now()));
+      return;
+    }
+    try { sessionStorage.setItem('fk_heal', String(n + 1)); } catch (e) { /* egal */ }
+    $('#boot').removeClass('has-error is-done');
+    $('#bootMsg').text('Funkkreis wird gerade aktualisiert – einen Moment bitte …');
+    // erst rasch, dann mit wachsendem Abstand erneut versuchen (insgesamt gut eine Minute)
+    const wait = [800, 2500, 4000, 6000, 9000, 12000, 15000, 15000][n];
+    setTimeout(() => location.replace(location.pathname + '?fresh=' + Date.now()), wait);
+  },
+
   async boot() {
-    FK.ui.applyTheme();
+    if (FK.ui && FK.ui.applyTheme) FK.ui.applyTheme();
+    const problem = this.consistent();
+    if (problem) { this.heal(problem); return; }
+    // Mit "?fresh=…" neu geladen und jetzt vollständig: Adresse wieder aufräumen
+    if (/[?&]fresh=/.test(location.search)) history.replaceState(null, '', location.pathname);
+    this.bootStart();
+  },
+
+  async bootStart() {
     // Über eine Benachrichtigung geöffnet (…/?chat=12): Chat merken, Adresse aufräumen
     const m = /[?&]chat=(\d+)/.exec(location.search);
     if (m) {
@@ -18,19 +64,37 @@ FK.app = {
       this.bootError('Die Datei api/config.php fehlt. Bitte api/config.sample.php kopieren und die Datenbank eintragen.');
       return;
     }
+    let r;
     try {
-      const r = await FK.api('sys.bootstrap', {});
-      this.enter(r);
+      r = await FK.api('sys.bootstrap', {});
     } catch (e) {
       if (e.status === 401) this.showAuth();
       else this.bootError(e.message || 'Der Server ist nicht erreichbar.', true);
+      return;
     }
+    // Server-Programm noch auf altem Stand (das Update ist noch nicht ganz angekommen)?
+    if (r.config && r.config.version !== FK.VERSION && this.healTries() < 3) {
+      this.heal('Server (' + r.config.version + ') und Programm (' + FK.VERSION + ') passen nicht zusammen');
+      return;
+    }
+    try {
+      this.enter(r);
+      try { sessionStorage.removeItem('fk_heal'); } catch (e) { /* egal */ }
+    } catch (e) {
+      // Ein Programmfehler beim Start deutet auf gemischte Dateien hin -> frisch laden
+      console.error(e);
+      this.heal('Fehler beim Start: ' + (e && e.message ? e.message : e));
+    }
+  },
+
+  healTries() {
+    try { return +sessionStorage.getItem('fk_heal') || 0; } catch (e) { return 0; }
   },
 
   bootError(msg, retry) {
     $('#boot').addClass('has-error').removeClass('is-done');
     $('#bootMsg').html(FK.esc(msg) + (retry ? '<br><br><button class="btn btn-primary btn-s" id="bootRetry">Erneut versuchen</button>' : ''));
-    $('#bootRetry').on('click', () => { $('#boot').removeClass('has-error'); $('#bootMsg').empty(); this.boot(); });
+    $('#bootRetry').on('click', () => { $('#boot').removeClass('has-error'); $('#bootMsg').empty(); this.bootStart(); });
   },
 
   /** Daten vom Server übernehmen und die App anzeigen. */
@@ -63,6 +127,9 @@ FK.app = {
     (r.gcalls || []).forEach((c) => { if (c.caller_id !== st.me.id && !c.participants.includes(st.me.id)) FK.gcall.onInvite(c); });
     this.nativeSync();
     FK.push.init().then(() => FK.push.offer());
+    // Android-App: liegt auf dem Server eine neuere Version, „Aktualisieren“ anbieten
+    FK.update.lastCheck = Date.now();
+    setTimeout(() => FK.update.offer(false), 2500);
     // Aus einer Android-Benachrichtigung heraus geöffnet?
     if (this.pendingChat) { const id = this.pendingChat; this.pendingChat = 0; this.openChat(id); }
   },
@@ -277,6 +344,7 @@ FK.app = {
 window.FunkkreisApp = {
   openChat: (id) => FK.app.openChat(id),
   isInCall: () => !!FK.call.cur || !!FK.gcall.cur,
+  onUpdate: (kind, value) => FK.update.onNative(kind, value),
 };
 
 $(function () {

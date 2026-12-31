@@ -3,6 +3,7 @@
    Alles hängt am globalen Objekt FK.
    ========================================================================== */
 window.FK = {
+  VERSION: '1.3.0',       // muss zu api/version.php passen (siehe FK.app.consistent)
   cfg: {},                // Einstellungen vom Server (sys.bootstrap)
   state: {
     me: null,             // eigener Benutzer

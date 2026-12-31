@@ -10,6 +10,14 @@ DirectoryIndex index.php
 <IfModule mod_mime.c>
   AddType application/manifest+json .webmanifest
   AddType font/woff2 .woff2
+  AddType application/vnd.android.package-archive .apk
+</IfModule>
+
+# Die Android-App (funkkreis.apk) immer frisch ausliefern, nie aus einem Zwischenspeicher
+<IfModule mod_headers.c>
+  <FilesMatch "\.apk$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
 </IfModule>
 
 # Statische Dateien dürfen lange im Cache bleiben (die Adressen tragen eine Versionsnummer)

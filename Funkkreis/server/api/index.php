@@ -15,6 +15,7 @@ require __DIR__ . '/lib/auth.php';
 require __DIR__ . '/lib/model.php';
 require __DIR__ . '/lib/notify.php';
 require __DIR__ . '/lib/gcall.php';
+require __DIR__ . '/lib/apk.php';
 
 set_exception_handler(function (Throwable $e) {
     error_log('Funkkreis: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());

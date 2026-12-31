@@ -79,9 +79,14 @@ PHP-, CSS- und JS-Dateien.
 ### Update einspielen
 
 Die neuen Dateien aus `server/` einfach über die vorhandenen kopieren. Dabei bleiben
-`api/config.php` und der Ordner `storage/` unangetastet (beide sind in den
-ausgelieferten Dateien nicht enthalten). Neue Datenbanktabellen legt die App beim
-nächsten Aufruf selbst an. Geöffnete Apps einmal schließen und neu öffnen.
+`api/config.php`, der Ordner `storage/` und eine abgelegte `funkkreis.apk`
+unangetastet (sie sind in den ausgelieferten Dateien nicht enthalten). Neue
+Datenbanktabellen legt die App beim nächsten Aufruf selbst an.
+
+Öffnet jemand die App, während die Dateien noch kopiert werden, zeigt sie
+„Funkkreis wird gerade aktualisiert“ und lädt sich von selbst neu, sobald alles
+vollständig ist. Wer die App schon offen hat, bekommt die neue Version beim
+nächsten Start.
 
 ### nginx
 
@@ -108,7 +113,7 @@ beim ersten Start einmal danach und merkt sie sich.
 
 ### Fertige APK herunterladen
 
-Die aktuelle APK steht auf GitHub unter **Releases** als `Funkkreis.apk` bereit –
+Die aktuelle APK steht auf GitHub unter **Releases** als `funkkreis.apk` bereit –
 ohne Anmeldung, der Link lässt sich einfach weitergeben. Am besten direkt auf dem
 Handy öffnen, die Datei antippen und die Installation aus „unbekannter Quelle“
 erlauben.
@@ -116,7 +121,34 @@ erlauben.
 Bei jeder Änderung im Ordner `android/` baut GitHub die App automatisch neu
 (*Actions › „Funkkreis Android-App“ › letzter Lauf › Artifacts*). Ein neuer Release
 entsteht, sobald in `android/app/build.gradle.kts` die Versionsnummer
-(`versionCode` und `versionName`) erhöht wird.
+(`versionCode` und `versionName`) erhöht wird – vorausgesetzt, der
+Signaturschlüssel ist hinterlegt (siehe „Feste Signatur“).
+
+### Automatische Aktualisierung
+
+Die App aktualisiert sich vom eigenen Server:
+
+1. Die neue `funkkreis.apk` in den **Hauptordner der Funkkreis-Installation** legen
+   (dorthin, wo auch `index.php` liegt). Sie ist dann unter
+   `https://…/funkkreis/funkkreis.apk` erreichbar – diese Adresse eignet sich auch
+   zum Weitergeben für Neuinstallationen.
+2. Der Server liest die Versionsnummer direkt aus der Datei. Ist sie höher als die
+   der installierten App, erscheint in der App der Hinweis **„Neue Version
+   verfügbar“** mit dem Knopf **Aktualisieren** (beim Start, beim Zurückkehren in
+   die App und unter *Einstellungen › App-Version*).
+3. Ein Fingertipp lädt die Datei, prüft sie und übergibt sie an Android; dort noch
+   einmal „Aktualisieren“ bestätigen. Beim ersten Mal fragt Android zusätzlich, ob
+   Funkkreis Apps installieren darf.
+
+Zwei Dinge sind dafür wichtig:
+
+- **Die Versionsnummer muss steigen.** Maßgeblich ist `versionCode` in
+  `android/app/build.gradle.kts`. Eine Datei mit gleicher Nummer gilt nicht als neuer.
+- **Dieselbe Signatur.** Android ersetzt eine App nur durch eine Version mit
+  demselben Schlüssel (nächster Abschnitt). Versionen bis 1.0.1 waren noch nicht
+  dauerhaft signiert und müssen deshalb **einmalig** deinstalliert und neu
+  installiert werden; die App zeigt dazu eine kurze Anleitung. Chats und Dateien
+  liegen auf dem Server und bleiben erhalten.
 
 ### Selbst bauen
 
@@ -140,23 +172,34 @@ Bleibt die Zeile leer, fragt die App beim ersten Start nach der Adresse. Für ei
 einzelnen Build mit anderer Adresse lässt sich der Lauf auf GitHub auch von Hand
 starten (*Run workflow*) und die Adresse dort angeben.
 
-### Eigene Signatur (empfohlen)
+### Feste Signatur (nötig für Aktualisierungen)
 
-Android installiert ein Update nur über die alte App, wenn beide mit **demselben
-Schlüssel** signiert sind. Ohne eigene Signatur erzeugt jeder GitHub-Lauf einen neuen
-Debug-Schlüssel – dann muss die alte App vor einem Update deinstalliert werden.
+Damit alle künftigen Versionen mit demselben Schlüssel signiert werden, muss dieser
+einmalig bei GitHub hinterlegt werden:
 
-Einmalig einen Schlüssel erzeugen und **gut aufbewahren**:
+1. Auf GitHub das Repository öffnen: **Settings › Secrets and variables › Actions ›
+   New repository secret**.
+2. Name: `FUNKKREIS_SIGNING` – als Wert die eine lange Zeile aus der Datei
+   `github-secret.txt` einfügen (Aufbau: `Schlüsselname:Passwort:Keystore-als-Base64`).
+3. Unter **Actions** den letzten Lauf von „Funkkreis Android-App“ öffnen und
+   **Re-run all jobs** wählen. Danach liegt die signierte `funkkreis.apk` unter
+   **Releases**.
+
+Den Schlüssel (`funkkreis.jks` samt Passwort) **sicher aufbewahren und nie ins
+Repository legen**: Geht er verloren, lassen sich installierte Apps nicht mehr
+aktualisieren, sondern nur neu installieren. Wer ihn besitzt, kann Aktualisierungen
+für die App erzeugen.
+
+Einen eigenen Schlüssel erzeugt man so:
 
 ```bash
-keytool -genkeypair -v -keystore funkkreis.jks -alias funkkreis \
-        -keyalg RSA -keysize 2048 -validity 10000
-base64 -w0 funkkreis.jks      # Ausgabe für das Secret unten
+keytool -genkeypair -v -keystore funkkreis.jks -storetype PKCS12 -alias funkkreis \
+        -keyalg RSA -keysize 2048 -validity 12000
+echo "funkkreis:PASSWORT:$(base64 -w0 funkkreis.jks)" > github-secret.txt
 ```
 
-Auf GitHub unter *Settings › Secrets and variables › Actions* vier Secrets anlegen:
-`FUNKKREIS_KEYSTORE_BASE64`, `FUNKKREIS_KEYSTORE_PASSWORD`, `FUNKKREIS_KEY_ALIAS`,
-`FUNKKREIS_KEY_PASSWORD`. Der Schlüssel gehört **nicht** ins Repository.
+Für einen Build auf dem eigenen Rechner die Datei `android/keystore.properties`
+anlegen (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`).
 
 ### Hintergrundbetrieb
 
@@ -360,6 +403,7 @@ verteilt es an die zuständige Stelle.
 | `ui.js` | Dialoge, Menüs, Hinweise, Zurück-Taste |
 | `chatlist.js` | Chatliste, Kontakte, Reiter |
 | `push.js` | Benachrichtigungen bei geschlossener App (Web-Push), Installationshinweis fürs iPhone |
+| `update.js` | Aktualisierung der Android-App vom eigenen Server |
 | `chatview.js` | Geöffneter Chat: anzeigen, schreiben, senden |
 | `media.js` | Bilder verkleinern, Hochladen, Mikrofon, Player, Bildbetrachter |
 | `funk.js` | Walkie-Talkie (senden und live empfangen) |
@@ -370,6 +414,10 @@ verteilt es an die zuständige Stelle.
 | `realtime.js`, `app.js` | Echtzeit-Schleife, Start und Anmeldung |
 
 Farben und Abstände stehen als Variablen ganz oben in `assets/css/app.css`.
+
+**Versionsnummer der Server-Dateien:** Sie steht an zwei Stellen, die zusammenpassen
+müssen – in `api/version.php` und als `FK.VERSION` in `assets/js/core.js`. Die App
+vergleicht beide beim Start und erkennt so ein halb eingespieltes Update.
 
 ---
 
@@ -388,6 +436,9 @@ geprüft, sowohl mit dem PHP-Testserver als auch unter Apache in einem Unterordn
   Beitreten, Auflegen einzelner, Obergrenze, Wechsel auf ein zweites Gerät
 - Zugriffsschutz (fremde Chats und Dateien), eingeschleuster Code, gefährliche Dateien
 - Kurzes Polling und Wiederverbinden nach einem Serverausfall
+- Einspielen eines Updates bei geöffneter App (halb kopierte Dateien, alte Startseite)
+- Aktualisierung der Android-App: Auslesen der Version aus der APK, Hinweis und Ablauf
+  in der Oberfläche (die Installation selbst nur mit nachgebildeter Android-Hülle)
 - Browser-Benachrichtigungen: Verschlüsselung und Signatur gegen eine unabhängige
   Bibliothek geprüft, Versand nur an Geräte, die gerade nicht in die App schauen
 - Tonformate des iPhones (MP4/AAC): Sprachnachricht abspielen, Funk live mithören

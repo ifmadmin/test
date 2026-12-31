@@ -39,8 +39,10 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /**
  * Die einzige Bildschirmseite der App: eine Web-Ansicht, die die Funkkreis-
@@ -72,6 +74,10 @@ class MainActivity : Activity() {
     private var pendingGeo: Pair<String, GeolocationPermissions.Callback>? = null
     private var pendingDownload: (() -> Unit)? = null
 
+    // Aktualisierung der App
+    private var updating = false
+    private var pendingInstall: File? = null
+
     private var fullscreenView: View? = null
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
 
@@ -95,6 +101,7 @@ class MainActivity : Activity() {
 
         pendingChatId = intent?.getIntExtra(EXTRA_CHAT, 0) ?: 0
         File(cacheDir, "camera").listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 86_400_000L) it.delete() }
+        File(cacheDir, "update").listFiles()?.forEach { it.delete() }      // Reste einer früheren Aktualisierung
         loadStart()
         if (prefs.loggedIn) PushService.start(this)
     }
@@ -399,6 +406,16 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_INSTALL_PERMISSION) {
+            // Zurück aus den Einstellungen "Unbekannte Apps installieren"
+            val file = pendingInstall
+            pendingInstall = null
+            if (file != null && file.exists()) {
+                if (packageManager.canRequestPackageInstalls()) launchInstaller(file)
+                else reportUpdate("error", "Ohne diese Erlaubnis kann sich die App nicht aktualisieren.")
+            }
+            return
+        }
         val callback = fileCallback ?: return
         fileCallback = null
         when (requestCode) {
@@ -494,6 +511,134 @@ class MainActivity : Activity() {
                 pendingDownload = null
                 if (granted) start?.invoke()
             }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Aktualisierung der App vom eigenen Server
+    // ------------------------------------------------------------------
+
+    /** Meldet den Stand der Aktualisierung an die Web-App (Fortschritt, Fehler …). */
+    private fun reportUpdate(kind: String, value: String) {
+        runOnUiThread {
+            web.evaluateJavascript(
+                "window.FunkkreisApp && FunkkreisApp.onUpdate && FunkkreisApp.onUpdate(${JSONObject.quote(kind)}, ${JSONObject.quote(value)});",
+                null
+            )
+        }
+    }
+
+    /**
+     * Lädt die neue APK vom eingestellten Server, prüft sie und startet die Installation.
+     * Android selbst stellt zusätzlich sicher, dass die neue Version mit demselben
+     * Schlüssel signiert ist wie die installierte – sonst lehnt es die Installation ab.
+     */
+    fun startUpdate(url: String, sha256: String) {
+        if (updating) return
+        val full = when {
+            url.startsWith("https://") -> url
+            url.contains("://") -> ""
+            else -> prefs.serverUrl + url.trimStart('/')
+        }
+        if (!isServerUrl(full)) {
+            reportUpdate("error", "Die Aktualisierung liegt nicht auf dem eingestellten Server.")
+            return
+        }
+        updating = true
+        Thread {
+            var error: String? = null
+            val dir = File(cacheDir, "update").apply { mkdirs() }
+            val file = File(dir, "funkkreis.apk")
+            try {
+                val conn = URL(full).openConnection() as HttpURLConnection
+                conn.connectTimeout = 15000
+                conn.readTimeout = 30000
+                try {
+                    if (conn.responseCode != 200) throw IOException("HTTP " + conn.responseCode)
+                    val total = conn.contentLengthLong
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    conn.inputStream.use { input ->
+                        file.outputStream().use { out ->
+                            val buf = ByteArray(65536)
+                            var done = 0L
+                            var lastPercent = -1
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                out.write(buf, 0, n)
+                                digest.update(buf, 0, n)
+                                done += n
+                                if (total > 0) {
+                                    val percent = (done * 100 / total).toInt()
+                                    if (percent != lastPercent) {
+                                        lastPercent = percent
+                                        reportUpdate("progress", percent.toString())
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val hex = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (sha256.isNotEmpty() && !hex.equals(sha256, ignoreCase = true)) {
+                        throw IOException("Prüfsumme stimmt nicht")
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+                // Ist es wirklich diese App, und ist die Version neuer?
+                val info = packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                val code = when {
+                    info == null -> -1L
+                    Build.VERSION.SDK_INT >= 28 -> info.longVersionCode
+                    else -> @Suppress("DEPRECATION") info.versionCode.toLong()
+                }
+                if (info == null || info.packageName != packageName) {
+                    error = "Die Datei auf dem Server ist keine Funkkreis-App."
+                } else if (code <= BuildConfig.VERSION_CODE.toLong()) {
+                    error = "Die Version auf dem Server ist nicht neuer als die installierte."
+                }
+            } catch (e: Exception) {
+                error = "Der Download ist fehlgeschlagen. Bitte Verbindung prüfen und erneut versuchen."
+            }
+            val failure = error
+            runOnUiThread {
+                updating = false
+                if (failure != null) {
+                    file.delete()
+                    reportUpdate("error", failure)
+                } else {
+                    launchInstaller(file)
+                }
+            }
+        }.start()
+    }
+
+    /** Übergibt die geladene APK an Android zur Installation. */
+    private fun launchInstaller(file: File) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            // Einmalig muss der Benutzer erlauben, dass Funkkreis Apps installieren darf
+            pendingInstall = file
+            reportUpdate("permission", "")
+            try {
+                startActivityForResult(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")),
+                    REQ_INSTALL_PERMISSION
+                )
+            } catch (e: Exception) {
+                pendingInstall = null
+                reportUpdate("error", "Bitte in den Android-Einstellungen erlauben, dass Funkkreis Apps installieren darf.")
+            }
+            return
+        }
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
+            val intent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            reportUpdate("installing", "")
+        } catch (e: Exception) {
+            reportUpdate("error", "Die Installation konnte nicht gestartet werden.")
         }
     }
 
@@ -672,6 +817,7 @@ class MainActivity : Activity() {
         private const val REQ_CAMERA_PERMISSION = 22
         private const val REQ_STORAGE = 23
         private const val REQ_NOTIFY = 24
+        private const val REQ_INSTALL_PERMISSION = 25
 
         /**
          * Bringt eine eingegebene Adresse in Form: "https://…/" (mit Schrägstrich am Ende).
