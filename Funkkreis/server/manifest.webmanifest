@@ -3,6 +3,7 @@
   "short_name": "Funkkreis",
   "description": "Messenger und Walkie-Talkie für den internen Kreis",
   "lang": "de",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

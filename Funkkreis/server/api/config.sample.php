@@ -45,6 +45,13 @@ return [
         ['urls' => 'stun:stun.cloudflare.com:3478'],
     ],
 
+    // --- Benachrichtigungen im Browser / auf dem iPhone (Web-Push) --------------
+    // Funktioniert ohne weitere Einrichtung, sofern PHP die Erweiterungen
+    // "openssl" und "curl" hat. Optional: Kontaktadresse, die den Zustelldiensten
+    // von Apple/Google/Mozilla genannt wird, z. B. 'mailto:admin@example.de'.
+    // Leer = die Adresse dieser Installation.
+    'push_contact' => '',
+
     // Wie lange eine Anmeldung auf einem Gerät gültig bleibt (Tage)
     'session_days' => 180,
 

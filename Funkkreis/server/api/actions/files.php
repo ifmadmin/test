@@ -51,6 +51,22 @@ function classify_file(string $mime, string $hint): array
     return ['file', $mime];
 }
 
+/** Erkennt die gängigen Behälter für Tonaufnahmen an den ersten Bytes der Datei. */
+function sniff_audio_container(string $path): ?string
+{
+    $head = (string) @file_get_contents($path, false, null, 0, 12);
+    if (substr($head, 4, 4) === 'ftyp') {
+        return 'audio/mp4';
+    }
+    if (substr($head, 0, 4) === "\x1A\x45\xDF\xA3") {
+        return 'audio/webm';
+    }
+    if (substr($head, 0, 4) === 'OggS') {
+        return 'audio/ogg';
+    }
+    return null;
+}
+
 function upload_row(int $id, int $userId): array
 {
     $f = row("SELECT * FROM fk_files WHERE id = ? AND uploader_id = ? AND status = 'uploading'", [$id, $userId]);
@@ -160,7 +176,13 @@ function api_files_finish(): array
     if ($size === 0 || $size !== (int) $f['size']) {
         fail('incomplete', 'Der Upload ist unvollständig.', 409, ['size' => $size]);
     }
-    [$kind, $mime] = classify_file(detect_mime($path), str_in($in, 'hint', 8));
+    $hint = str_in($in, 'hint', 8);
+    $detected = detect_mime($path);
+    if ($hint === 'audio' && in_array($detected, ['application/octet-stream', 'text/plain', 'application/x-empty'], true)) {
+        // Manche Aufnahmen (z. B. vom iPhone) erkennt der Server nicht am Typ – dann am Dateianfang
+        $detected = sniff_audio_container($path) ?? $detected;
+    }
+    [$kind, $mime] = classify_file($detected, $hint);
 
     $w = max(0, min(20000, int_in($in, 'w')));
     $h = max(0, min(20000, int_in($in, 'h')));

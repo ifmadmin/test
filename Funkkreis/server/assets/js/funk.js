@@ -38,13 +38,15 @@ FK.funk = {
       tx.mic = await FK.media.openMic();
       if (tx.released) throw { error: 'released' };
       const mime = FK.media.audioMime();
-      const r = await FK.api('ptt.start', { chat_id: chatId, mime });
+      tx.rec = new MediaRecorder(tx.mic.stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined);
+      // Das tatsächliche Format (z. B. "audio/mp4;codecs=mp4a.40.2" auf älteren iPhones) mitteilen,
+      // damit die Zuhörer wissen, wie sie den Ton live abspielen können
+      const r = await FK.api('ptt.start', { chat_id: chatId, mime: tx.rec.mimeType || mime });
       tx.fileId = r.file_id;
       if (tx.released) {
         FK.api('ptt.end', { file_id: tx.fileId, cancel: true }).catch(() => {});
         throw { error: 'released' };
       }
-      tx.rec = new MediaRecorder(tx.mic.stream, mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined);
       tx.rec.ondataavailable = (e) => { if (e.data && e.data.size) { tx.queue.push(e.data); this.pump(tx); } };
       tx.rec.start(200);
       tx.startedAt = Date.now();
@@ -147,7 +149,7 @@ FK.funk = {
       try { if (!FK.native.claimPtt(String(d.file_id))) return; } catch (e) { /* ältere App-Version */ }
     }
     this.heard.add(d.file_id);        // wird live gehört -> später keine zweite Benachrichtigung
-    this.queue.push({ fileId: d.file_id, chatId: d.chat_id, userId: d.user_id, mime: d.mime || 'audio/webm', ended: false });
+    this.queue.push({ fileId: d.file_id, chatId: d.chat_id, userId: d.user_id, mime: d.mime || 'audio/webm', codec: d.codec || '', ended: false });
     if (!this.rx) this.next();
   },
 
@@ -189,91 +191,168 @@ FK.funk = {
     if (this.rx && this.rx.stop) this.rx.stop();
   },
 
-  /** Holt die Tonstücke laufend ab und spielt sie. Erfüllt, wenn alles gespielt ist. */
+  /**
+   * Das eine Audio-Element, über das alle Funksprüche laufen. Auf dem iPhone darf
+   * ein Element erst dann von selbst Ton abspielen, wenn es einmal durch einen
+   * Fingertipp gestartet wurde – deshalb wird es wiederverwendet (siehe unlock).
+   */
+  audioEl() {
+    if (!this.el) {
+      this.el = new Audio();
+      this.el.preload = 'auto';
+      this.el.disableRemotePlayback = true;      // nötig für die Live-Wiedergabe auf dem iPhone
+    }
+    return this.el;
+  },
+
+  /** Schaltet das Audio-Element beim ersten Fingertipp frei (spielt kurz Stille). */
+  unlock() {
+    if (this.unlocked || this.rx) return;
+    this.unlocked = true;
+    const el = this.audioEl();
+    try {
+      // 50 ms Stille als WAV
+      const n = 400, wav = new Uint8Array(44 + n), v = new DataView(wav.buffer);
+      const put = (o, t) => { for (let i = 0; i < t.length; i++) wav[o + i] = t.charCodeAt(i); };
+      put(0, 'RIFF'); v.setUint32(4, 36 + n, true); put(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+      v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+      put(36, 'data'); v.setUint32(40, n, true); wav.fill(128, 44);
+      const url = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
+      el.src = url;
+      const p = el.play();
+      const done = () => {
+        // nur anhalten, wenn inzwischen kein echter Funkspruch über das Element läuft
+        if (!this.rx) { try { el.pause(); } catch (e) { /* egal */ } }
+        URL.revokeObjectURL(url);
+      };
+      if (p && p.then) p.then(done).catch(() => { this.unlocked = false; URL.revokeObjectURL(url); }); else done();
+    } catch (e) { this.unlocked = false; }
+  },
+
+  /** Spielt einen eingehenden Funkspruch: wenn möglich live, sonst direkt nach seinem Ende. */
   playStream(item) {
     return new Promise((resolve) => {
-      const audio = new Audio();
-      const webm = /webm/.test(item.mime);
-      const type = 'audio/webm;codecs=opus';
-      const canLive = webm && window.MediaSource && MediaSource.isTypeSupported(type);
-      let done = false, url = null, catchUp = null, guard = null;
+      const audio = this.audioEl();
+      // iPhones bieten statt MediaSource die Variante ManagedMediaSource an
+      const Source = window.ManagedMediaSource || window.MediaSource;
+      // Format des Senders: WebM/Opus (Android, PC, neuere iPhones) oder MP4 (ältere iPhones: AAC).
+      // Ist der Codec nicht gemeldet, werden die üblichen der Reihe nach probiert.
+      const container = /mp4/.test(item.mime) ? 'audio/mp4' : (/webm/.test(item.mime) ? 'audio/webm' : '');
+      const codecs = item.codec ? [item.codec] : (container === 'audio/mp4' ? ['mp4a.40.2', 'opus'] : ['opus']);
+      const types = !container || !Source ? [] : codecs.map((c) => container + ';codecs=' + c).filter((t) => {
+        try { return Source.isTypeSupported(t); } catch (e) { return false; }
+      });
+      let done = false, url = null, catchUp = null, guard = null, wait = null, attempt = 0;
 
+      const dropSource = () => {
+        if (url) { URL.revokeObjectURL(url); url = null; }
+      };
       const finish = () => {
         if (done) return;
         done = true;
         clearInterval(catchUp);
+        clearInterval(wait);
         clearTimeout(guard);
+        audio.onended = audio.onerror = null;
         try { audio.pause(); } catch (e) { /* egal */ }
-        if (url) URL.revokeObjectURL(url);
+        dropSource();
         resolve();
       };
       item.stop = () => { item.stopped = true; finish(); };
       const startPlay = () => {
-        if (!audio.paused) return;
-        audio.play().then(() => { item.blocked = false; this.render(); })
-          .catch(() => { item.blocked = true; this.render(); });       // Browser verlangt erst eine Berührung
+        if (done || !audio.paused) return;
+        const p = audio.play();
+        if (p && p.then) {
+          p.then(() => { item.blocked = false; this.render(); })
+            .catch(() => { if (!done && audio.paused) { item.blocked = true; this.render(); } });   // Browser verlangt erst eine Berührung
+        }
       };
       item.resume = startPlay;
-      audio.addEventListener('ended', finish);
-      audio.addEventListener('error', () => { if (item.gotAudio || !canLive) finish(); });
+      audio.playbackRate = 1;
+      audio.onended = finish;
 
-      if (!canLive) {
-        // Dieser Browser kann nicht live mithören: nach dem Ende die fertige Aufnahme spielen
-        const wait = setInterval(() => {
+      /** Ersatzweg: warten, bis der Funkspruch zu Ende ist, dann die fertige Aufnahme abspielen. */
+      const playWhenDone = () => {
+        attempt++;                                   // laufende Live-Versuche beenden
+        clearInterval(catchUp);
+        audio.onerror = null;
+        dropSource();
+        try { audio.removeAttribute('src'); audio.load(); } catch (e) { /* egal */ }
+        wait = setInterval(() => {
           if (done) { clearInterval(wait); return; }
-          if (item.cancelled) { clearInterval(wait); finish(); return; }
+          if (item.cancelled) { finish(); return; }
           if (item.ended) {
             clearInterval(wait);
+            audio.onerror = finish;
             audio.src = FK.fileUrl(item.fileId);
             item.gotAudio = true;
             startPlay();
           }
         }, 250);
         guard = setTimeout(finish, 200000);
-        return;
-      }
+      };
 
-      const ms = new MediaSource();
-      url = URL.createObjectURL(ms);
-      audio.src = url;
-      ms.addEventListener('sourceopen', async () => {
-        let sb;
-        try { sb = ms.addSourceBuffer(type); sb.mode = 'sequence'; } catch (e) { finish(); return; }
-        const append = (buf) => new Promise((res, rej) => {
-          const ok = () => { sb.removeEventListener('error', bad); res(); };
-          const bad = () => { sb.removeEventListener('updateend', ok); rej(new Error('append')); };
-          sb.addEventListener('updateend', ok, { once: true });
-          sb.addEventListener('error', bad, { once: true });
-          sb.appendBuffer(buf);
-        });
-        let offset = 0, errors = 0;
-        while (!done) {
-          try {
-            const res = await fetch('api/?a=ptt.stream&file_id=' + item.fileId + '&offset=' + offset, { credentials: 'same-origin', cache: 'no-store' });
-            if (!res.ok) break;
-            const buf = await res.arrayBuffer();
-            if (done) return;
+      /** Live-Wiedergabe mit dem n-ten in Frage kommenden Format versuchen. */
+      const tryLive = (n) => {
+        if (done) return;
+        if (n >= types.length) { playWhenDone(); return; }
+        const mine = ++attempt;
+        const type = types[n];
+        const ms = new Source();
+        dropSource();
+        url = URL.createObjectURL(ms);
+        audio.onerror = () => { if (item.gotAudio) finish(); };
+        audio.src = url;
+        ms.addEventListener('sourceopen', async () => {
+          let sb;
+          try { sb = ms.addSourceBuffer(type); sb.mode = 'sequence'; } catch (e) { tryLive(n + 1); return; }
+          const append = (buf) => new Promise((res, rej) => {
+            const ok = () => { sb.removeEventListener('error', bad); res(); };
+            const bad = () => { sb.removeEventListener('updateend', ok); rej(new Error('append')); };
+            sb.addEventListener('updateend', ok, { once: true });
+            sb.addEventListener('error', bad, { once: true });
+            try { sb.appendBuffer(buf); } catch (e) { sb.removeEventListener('updateend', ok); sb.removeEventListener('error', bad); rej(e); }
+          });
+          let offset = 0, errors = 0;
+          while (!done && attempt === mine) {
+            let buf = null, ended = false;
+            try {
+              const res = await fetch('api/?a=ptt.stream&file_id=' + item.fileId + '&offset=' + offset, { credentials: 'same-origin', cache: 'no-store' });
+              if (!res.ok) break;
+              buf = await res.arrayBuffer();
+              ended = res.headers.get('X-Ptt-Ended') === '1';
+              errors = 0;
+            } catch (e) {
+              if (++errors > 3) break;
+              await new Promise((r2) => setTimeout(r2, 400));
+              continue;
+            }
+            if (done || attempt !== mine) return;
             if (buf.byteLength) {
               offset += buf.byteLength;
-              await append(buf);
+              try {
+                await append(buf);
+              } catch (e) {
+                if (done || attempt !== mine) return;
+                // Passt das Format nicht, das nächste probieren (bzw. nach dem Ende abspielen)
+                if (!item.gotAudio) { tryLive(n + 1); return; }
+                break;
+              }
+              if (done || attempt !== mine) return;
               item.gotAudio = true;
               startPlay();
             }
-            if (res.headers.get('X-Ptt-Ended') === '1') break;
-            errors = 0;
-          } catch (e) {
-            if (++errors > 3) break;
-            await new Promise((r2) => setTimeout(r2, 400));
+            if (ended) break;
           }
-        }
-        if (done) return;
-        try { if (ms.readyState === 'open') ms.endOfStream(); } catch (e) { /* schon beendet */ }
-        if (!item.gotAudio) { finish(); return; }
-        // Sicherheitsnetz, falls "ended" ausbleibt
-        let left = 0;
-        try { const b = audio.buffered; left = b.length ? b.end(b.length - 1) - audio.currentTime : 0; } catch (e) { /* egal */ }
-        guard = setTimeout(finish, (item.blocked ? 20 : left / (audio.playbackRate || 1) + 1.2) * 1000);
-      }, { once: true });
+          if (done || attempt !== mine) return;
+          try { if (ms.readyState === 'open') ms.endOfStream(); } catch (e) { /* schon beendet */ }
+          if (!item.gotAudio) { finish(); return; }
+          // Sicherheitsnetz, falls "ended" ausbleibt
+          let left = 0;
+          try { const b = audio.buffered; left = b.length ? b.end(b.length - 1) - audio.currentTime : 0; } catch (e) { /* egal */ }
+          guard = setTimeout(finish, (item.blocked ? 20 : left / (audio.playbackRate || 1) + 1.2) * 1000);
+        }, { once: true });
+      };
 
       // Verzögerung klein halten: liegt zu viel im Puffer, etwas schneller abspielen
       catchUp = setInterval(() => {
@@ -286,6 +365,8 @@ FK.funk = {
         } catch (e) { /* egal */ }
         if (!audio.paused) this.meter(0.25 + Math.random() * 0.6, 'rx');
       }, 140);
+
+      tryLive(0);
     });
   },
 
@@ -439,6 +520,8 @@ FK.funk = {
 /* ---------- Bedienung ------------------------------------------------------ */
 $(function () {
   const F = FK.funk;
+  // Audio-Element für eingehende Funksprüche bei der ersten Berührung freischalten (iPhone)
+  $(document).on('pointerdown keydown', () => F.unlock());
 
   /** Verdrahtet eine Sprechtaste: halten = sprechen. chatIdFn liefert den Ziel-Chat. */
   const bindTalk = ($btn, chatIdFn) => {

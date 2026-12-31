@@ -15,7 +15,8 @@ FK.sound = {
         if (!AC) return null;
         this.ctx = new AC();
       }
-      if (this.ctx.state === 'suspended') this.ctx.resume();
+      // 'suspended' vor der ersten Berührung, 'interrupted' auf dem iPhone nach einem Wechsel der App
+      if (this.ctx.state !== 'running') this.ctx.resume();
     } catch (e) { return null; }
     return this.ctx;
   },

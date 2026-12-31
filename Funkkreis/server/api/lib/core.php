@@ -3,8 +3,8 @@
  * Funkkreis – Kernfunktionen: Konfiguration, Datenbank, Ein-/Ausgabe.
  */
 
-const FK_VERSION = '1.0.0';
-const FK_SCHEMA  = 1;
+const FK_VERSION = '1.1.0';
+const FK_SCHEMA  = 2;
 const FK_COOKIE  = 'fk_session';
 
 // ---------------------------------------------------------------------------
@@ -20,7 +20,20 @@ function json_out($data, int $http = 200): void
         header('Cache-Control: no-store');
         header('X-Content-Type-Options: nosniff');
     }
-    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    // Stehen noch Push-Benachrichtigungen an, die Antwort jetzt schon vollständig abschicken:
+    // sie werden erst danach versendet (siehe push_flush), die App soll darauf nicht warten.
+    $pushing = function_exists('push_pending') && push_pending();
+    if ($pushing && !headers_sent() && !ini_get('zlib.output_compression')) {
+        header('Content-Length: ' . strlen($json));
+    }
+    echo $json;
+    if ($pushing) {
+        while (ob_get_level() > 0) {
+            ob_end_flush();
+        }
+        flush();
+    }
     exit;
 }
 
@@ -57,6 +70,8 @@ function cfg(?string $key = null, $default = null)
             'session_days'      => 180,
             'ptt_max_seconds'   => 120,
             'voice_max_seconds' => 600,
+            'push_contact'      => '',
+            'push_hosts'        => [],
             'debug'             => false,
         ];
     }
@@ -286,6 +301,10 @@ function emit(array $userIds, string $type, array $payload): void
             q('SELECT RELEASE_LOCK(?)', [$lock]);
         }
     }
+    // Wer gerade nicht in die App schaut, bekommt zusätzlich eine Push-Benachrichtigung
+    if (function_exists('push_event')) {
+        push_event($userIds, $type, $payload);
+    }
 }
 
 /** Name der Sperre für emit(); je Datenbank eindeutig, da MySQL-Sperren serverweit gelten. */
@@ -324,4 +343,6 @@ function maybe_cleanup(): void
     }
     $expire = $now - (int) cfg('session_days') * 86400 * 1000;
     q('DELETE FROM fk_sessions WHERE last_used_at < ?', [$expire]);
+    // Push-Anmeldungen von Geräten, die nicht mehr angemeldet sind
+    q('DELETE p FROM fk_push_subs p LEFT JOIN fk_sessions s ON s.id = p.session_id WHERE s.id IS NULL');
 }

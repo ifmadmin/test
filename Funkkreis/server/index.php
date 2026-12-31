@@ -36,6 +36,8 @@ header('Cache-Control: no-cache');
 <meta name="color-scheme" content="light dark">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="<?= $appName ?>">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="robots" content="noindex, nofollow">
 <title><?= $appName ?></title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -277,6 +279,7 @@ header('Cache-Control: no-cache');
 <script src="<?= asset('assets/js/funk.js') ?>"></script>
 <script src="<?= asset('assets/js/call.js') ?>"></script>
 <script src="<?= asset('assets/js/settings.js') ?>"></script>
+<script src="<?= asset('assets/js/push.js') ?>"></script>
 <script src="<?= asset('assets/js/realtime.js') ?>"></script>
 <script src="<?= asset('assets/js/app.js') ?>"></script>
 </body>

@@ -21,7 +21,6 @@ function validate_password(string $pw): void
 /** Registrierung. Der allererste Benutzer wird Administrator und braucht keinen Einladungscode. */
 function api_auth_register(): array
 {
-    ensure_schema();
     check_login_throttle();
     $in = input();
     $username = normalize_username(str_in($in, 'username', 32));
@@ -68,7 +67,6 @@ function api_auth_register(): array
 
 function api_auth_login(): array
 {
-    ensure_schema();
     check_login_throttle();
     $in = input();
     $username = normalize_username(str_in($in, 'username', 32));

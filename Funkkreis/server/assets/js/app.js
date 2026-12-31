@@ -8,6 +8,12 @@ FK.app = {
 
   async boot() {
     FK.ui.applyTheme();
+    // Über eine Benachrichtigung geöffnet (…/?chat=12): Chat merken, Adresse aufräumen
+    const m = /[?&]chat=(\d+)/.exec(location.search);
+    if (m) {
+      this.pendingChat = +m[1];
+      history.replaceState(null, '', location.pathname);
+    }
     if (document.body.dataset.configured !== '1') {
       this.bootError('Die Datei api/config.php fehlt. Bitte api/config.sample.php kopieren und die Datenbank eintragen.');
       return;
@@ -52,6 +58,7 @@ FK.app = {
     FK.rt.start(r.cursor);
     if (r.call) FK.call.onInvite(r.call);
     this.nativeSync();
+    FK.push.init().then(() => FK.push.offer());
     // Aus einer Android-Benachrichtigung heraus geöffnet?
     if (this.pendingChat) { const id = this.pendingChat; this.pendingChat = 0; this.openChat(id); }
   },
@@ -245,7 +252,12 @@ FK.app = {
       FK.chat.markRead();
       FK.call.onVisible();
     } else {
-      FK.api('sys.away', {}).catch(() => {});
+      // "keepalive": die Meldung soll auch noch rausgehen, wenn die App gerade geschlossen wird –
+      // ab dann schickt der Server wieder Push-Benachrichtigungen an dieses Gerät
+      try {
+        fetch('api/?a=sys.away', { method: 'POST', keepalive: true, credentials: 'same-origin', body: '{}',
+          headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } }).catch(() => {});
+      } catch (e) { FK.api('sys.away', {}).catch(() => {}); }
       if (FK.funk.tx) FK.funk.release();
     }
   },

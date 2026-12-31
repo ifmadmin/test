@@ -37,8 +37,7 @@ FK.settings = {
       '<div class="set-label">Nachrichten</div><div class="set-group">' +
         row('bell-ring', 'Töne', 'Bei neuen Nachrichten und beim Senden', toggle('sounds', P.get('sounds'))) +
         row('corner-up-left', 'Eingabetaste sendet', 'Umschalt + Eingabe macht eine neue Zeile', toggle('enterSends', enterSends)) +
-        (!FK.native && 'Notification' in window ? row('bell', 'Benachrichtigungen im Browser',
-          Notification.permission === 'granted' ? 'Erlaubt' : (Notification.permission === 'denied' ? 'Im Browser blockiert' : 'Tippen zum Erlauben'), chev, 'data-act="notify"') : '') +
+        this.pushRow(row, chev) +
         row('star', 'Markierte Nachrichten', '', chev, 'data-act="starred"') +
       '</div>' +
 
@@ -61,6 +60,18 @@ FK.settings = {
       row('log-out', 'Abmelden', '', '', 'data-act="logout"', 'is-danger') + '</div>' +
       '<div class="set-foot">' + FK.esc(FK.cfg.name || 'Funkkreis') + ' · Version ' + FK.esc(FK.cfg.version || '') + '<br>Deine Daten liegen auf deinem eigenen Server.</div>';
     $('#settingsBody').html(html);
+  },
+
+  /** Zeile „Benachrichtigungen“ – je nach Gerät: einschalten, ausschalten oder Installationshinweis. */
+  pushRow(row, chev) {
+    switch (FK.push.status()) {
+      case 'native': return '';          // die Android-App hat dafür einen eigenen Bereich
+      case 'install': return row('smartphone', 'Als App installieren', 'Auf den Home-Bildschirm legen – dann gibt es auch Benachrichtigungen', chev, 'data-act="install"');
+      case 'on': return row('bell-ring', 'Benachrichtigungen', 'Eingeschaltet – auch bei geschlossener App', '<span class="set-val">An' + FK.icon('chevron-right') + '</span>', 'data-act="notify-off"');
+      case 'off': return row('bell', 'Benachrichtigungen', 'Tippen zum Einschalten – auch bei geschlossener App', '<span class="set-val">Aus' + FK.icon('chevron-right') + '</span>', 'data-act="notify"');
+      case 'denied': return row('bell-off', 'Benachrichtigungen', 'Für diese App blockiert – in den Einstellungen des Geräts erlauben', '');
+      default: return row('bell-off', 'Benachrichtigungen', 'Auf diesem Gerät nur bei geöffneter App', '');
+    }
   },
 
   /* ---------- Eigenes Profil ---------------------------------------------- */
@@ -335,8 +346,16 @@ $(function () {
       case 'password': S.changePassword(); break;
       case 'admin': S.showAdmin(); break;
       case 'notify':
-        if ('Notification' in window) { await Notification.requestPermission(); S.render(); }
+        await FK.push.enable();        // muss direkt aus dem Fingertipp heraus starten
+        S.render();
         break;
+      case 'notify-off':
+        if (await FK.ui.confirm('Du erfährst dann auf diesem Gerät nur noch von neuen Nachrichten, solange die App geöffnet ist.', 'Ausschalten', { title: 'Benachrichtigungen ausschalten?' })) {
+          await FK.push.disable();
+          S.render();
+        }
+        break;
+      case 'install': FK.push.showInstallHelp(); break;
       case 'battery': try { FK.native.openBatterySettings(); } catch (e) { /* ältere App */ } break;
       case 'native-notify': try { FK.native.openNotificationSettings(); } catch (e) { /* ältere App */ } break;
       case 'server':

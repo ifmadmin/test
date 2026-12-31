@@ -87,6 +87,7 @@ function destroy_session(): void
     $a = auth();
     if ($a) {
         q('DELETE FROM fk_sessions WHERE id = ?', [$a['session_id']]);
+        q('DELETE FROM fk_push_subs WHERE session_id = ?', [$a['session_id']]);
     }
     send_session_cookie('', time() - 3600);
 }

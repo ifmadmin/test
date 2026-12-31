@@ -24,6 +24,7 @@ Webseite allein nicht kann (Benachrichtigungen im Hintergrund, Kamera, Mikrofon)
 | **Konto** | Profilbild, mehrere Geräte gleichzeitig, Geräte abmelden, Passwort ändern |
 | **Verwaltung** | Einladungscode, Benutzer sperren, Passwörter zurücksetzen, Admin-Rechte |
 | **Aussehen** | Helles und dunkles Design, sechs Akzentfarben, Handy- und PC-Ansicht |
+| **Geräte** | Android-App (APK), iPhone und iPad als Web-App auf dem Home-Bildschirm, PC im Browser |
 
 ## Aufbau
 
@@ -31,6 +32,7 @@ Webseite allein nicht kann (Benachrichtigungen im Hintergrund, Kamera, Mikrofon)
 Funkkreis/
 ├── server/     Die App selbst – kommt auf den Webspace (PHP + MySQL)
 │   ├── index.php            Startseite (HTML-Grundgerüst)
+│   ├── sw.js                Zeigt Benachrichtigungen an, wenn die App geschlossen ist
 │   ├── api/                 Die Server-Seite (PHP)
 │   │   ├── config.sample.php   Vorlage für die Konfiguration
 │   │   ├── schema.sql          Datenbanktabellen (werden automatisch angelegt)
@@ -52,7 +54,8 @@ PHP-, CSS- und JS-Dateien.
 
 ### Voraussetzungen
 
-- Webspace mit **PHP 8.0 oder neuer** (Erweiterungen: `pdo_mysql`, `mbstring`, `fileinfo`, `json`)
+- Webspace mit **PHP 8.0 oder neuer** (Erweiterungen: `pdo_mysql`, `mbstring`, `fileinfo`, `json`;
+  für Benachrichtigungen im Browser und auf dem iPhone zusätzlich `openssl` und `curl`)
 - **MySQL 5.7+** oder MariaDB 10.3+
 - **HTTPS** (zwingend: Mikrofon und Kamera gibt der Browser nur über HTTPS frei)
 - Apache (die mitgelieferten `.htaccess`-Dateien regeln den Rest) oder nginx (siehe unten)
@@ -72,6 +75,13 @@ PHP-, CSS- und JS-Dateien.
 
 > **Tipp:** Am sichersten liegt der Dateiordner außerhalb des Web-Verzeichnisses.
 > Dazu in `config.php` bei `storage_dir` einen anderen Pfad eintragen.
+
+### Update einspielen
+
+Die neuen Dateien aus `server/` einfach über die vorhandenen kopieren. Dabei bleiben
+`api/config.php` und der Ordner `storage/` unangetastet (beide sind in den
+ausgelieferten Dateien nicht enthalten). Neue Datenbanktabellen legt die App beim
+nächsten Aufruf selbst an. Geöffnete Apps einmal schließen und neu öffnen.
 
 ### nginx
 
@@ -162,18 +172,57 @@ nicht verwendet** – es fließen keine Daten an Dritte.
   **live** abzuspielen. Wurde sie ganz geschlossen, piept das Handy beim Funkspruch und
   spielt ihn direkt **nach dem Ende** ab.
 
-### Ohne APK: als Web-App
+---
 
-Die Adresse lässt sich auch einfach in Chrome öffnen und über
-*Menü › Zum Startbildschirm hinzufügen* wie eine App ablegen. Am PC läuft Funkkreis
-in jedem aktuellen Browser. Im Browser gibt es Benachrichtigungen nur, solange die
-Seite geöffnet ist.
+## 3. iPhone, iPad und PC
+
+### iPhone und iPad
+
+Apple erlaubt es nicht, Apps wie eine APK einfach herunterzuladen und zu
+installieren – das geht nur über den App Store (mit kostenpflichtigem
+Entwicklerkonto). Der Weg ohne App Store ist die **Web-App auf dem Home-Bildschirm**:
+
+1. Die Adresse des Servers in **Safari** öffnen.
+2. **Teilen** antippen (Quadrat mit Pfeil nach oben) und **„Zum Home-Bildschirm“** wählen.
+3. Funkkreis über das neue Symbol öffnen, anmelden und **Benachrichtigungen einschalten**
+   (die App fragt beim ersten Start danach; später unter *Einstellungen*).
+
+Danach verhält sich Funkkreis wie eine App: eigenes Symbol, Vollbild und
+Benachrichtigungen auch bei geschlossener App. Die App zeigt diese Anleitung beim
+ersten Öffnen in Safari von selbst an.
+
+Was auf dem iPhone anders ist als in der Android-App:
+
+- **Benachrichtigungen** gibt es ab iOS 16.4 und nur in der installierten Web-App.
+- **Funk:** Ist die App offen, werden Funksprüche abgespielt – je nach iOS-Version live
+  oder direkt nach ihrem Ende. Ist sie geschlossen, kommt eine Benachrichtigung; der
+  Funkspruch lässt sich nach dem Antippen abspielen. Ein automatisches Abspielen im
+  Hintergrund lässt Apple für Web-Apps nicht zu.
+- **Ton zwischen iPhone und Android:** Empfohlen ist iOS 17.4 oder neuer. Ältere
+  iPhones können Sprachnachrichten und Funksprüche von Android-Geräten unter
+  Umständen nicht abspielen.
+- **Anrufe** klingeln nur, solange die App geöffnet ist; sonst kommt eine Benachrichtigung.
+
+### PC und andere Browser
+
+Am PC läuft Funkkreis in jedem aktuellen Browser unter derselben Adresse. In Chrome,
+Edge und Firefox lassen sich ebenfalls Benachrichtigungen einschalten; in Chrome auf
+Android kann die Seite über *Menü › Zum Startbildschirm hinzufügen* abgelegt werden.
 
 ![Funkkreis am PC](docs/pc.png)
 
+### Wie die Benachrichtigungen im Browser funktionieren
+
+Der Browser meldet sich bei seinem Hersteller (Apple, Google oder Mozilla) für
+Benachrichtigungen an; der Funkkreis-Server schickt neue Hinweise dorthin, und der
+Hersteller stellt sie dem Gerät zu. Der Text ist dabei für genau dieses Gerät
+**verschlüsselt** – der Zustelldienst kann ihn nicht lesen, er sieht nur, dass und
+wann etwas zugestellt wird. Das Ganze ist freiwillig: Ohne eingeschaltete
+Benachrichtigungen wird nichts über fremde Dienste gesendet.
+
 ---
 
-## 3. Bedienung in Kürze
+## 4. Bedienung in Kürze
 
 - **Funk:** Im Reiter *Funk* einen Kanal (Chat oder Gruppe) wählen und den großen Knopf
   **gedrückt halten**. Loslassen beendet den Funkspruch. In jedem Chat gibt es rechts
@@ -188,7 +237,7 @@ Seite geöffnet ist.
 
 ---
 
-## 4. Konfiguration (`api/config.php`)
+## 5. Konfiguration (`api/config.php`)
 
 | Einstellung | Bedeutung |
 |---|---|
@@ -200,6 +249,7 @@ Seite geöffnet ist.
 | `poll_interval_ms` | Wie oft der Server währenddessen in die Datenbank schaut (Standard 300 ms) |
 | `short_poll_ms` | Abstand der Abfragen beim kurzen Polling (Standard 2500 ms) |
 | `ice_servers` | STUN-/TURN-Server für Anrufe |
+| `push_contact` | Optionale Kontaktadresse für die Zustelldienste der Browser-Benachrichtigungen |
 | `session_days` | Gültigkeit einer Anmeldung (Standard 180 Tage) |
 | `ptt_max_seconds`, `voice_max_seconds` | Höchstdauer von Funkspruch bzw. Sprachnachricht |
 | `debug` | Ausführliche Fehlermeldungen (nur zum Testen) |
@@ -233,11 +283,14 @@ funktioniert in jedem Netz.
 
 ---
 
-## 5. Sicherheit und Datenschutz
+## 6. Sicherheit und Datenschutz
 
 - Alle Daten (Nachrichten, Dateien, Konten) liegen ausschließlich in der eigenen
-  Datenbank bzw. im Ordner `storage/`. Es werden keine Dienste Dritter eingebunden –
-  auch Schrift, Icons und jQuery werden vom eigenen Server geladen.
+  Datenbank bzw. im Ordner `storage/`. Schrift, Icons und jQuery werden vom eigenen
+  Server geladen. Fremde Dienste sind nur an zwei Stellen beteiligt, beide optional:
+  der STUN-Server für Anrufe (siehe oben) und – wenn jemand sie einschaltet – die
+  Zustelldienste der Browser-Hersteller für Benachrichtigungen im Browser und auf dem
+  iPhone (Inhalt verschlüsselt, siehe Abschnitt 3). Die Android-App kommt ohne aus.
 - Passwörter werden nur als Hash gespeichert (`password_hash`), Sitzungen als
   SHA-256-Hash eines Zufallswerts in einem `HttpOnly`-Cookie.
 - Jede Abfrage prüft, ob man Mitglied des betreffenden Chats ist. Dateien werden nur
@@ -253,7 +306,7 @@ funktioniert in jedem Netz.
 
 ---
 
-## 6. Weiterentwickeln
+## 7. Weiterentwickeln
 
 Die API ist bewusst einfach gehalten: `api/?a=messages.send` ruft die Funktion
 `api_messages_send()` in `api/actions/messages.php` auf. Daten kommen als JSON und
@@ -284,6 +337,7 @@ verteilt es an die zuständige Stelle.
 | `core.js` | API-Aufrufe, Formatierung, Datenhaltung (`FK.state`) |
 | `ui.js` | Dialoge, Menüs, Hinweise, Zurück-Taste |
 | `chatlist.js` | Chatliste, Kontakte, Reiter |
+| `push.js` | Benachrichtigungen bei geschlossener App (Web-Push), Installationshinweis fürs iPhone |
 | `chatview.js` | Geöffneter Chat: anzeigen, schreiben, senden |
 | `media.js` | Bilder verkleinern, Hochladen, Mikrofon, Player, Bildbetrachter |
 | `funk.js` | Walkie-Talkie (senden und live empfangen) |
@@ -296,7 +350,7 @@ Farben und Abstände stehen als Variablen ganz oben in `assets/css/app.css`.
 
 ---
 
-## 7. Stand der Tests
+## 8. Stand der Tests
 
 Automatisch im Browser (Chromium) mit mehreren gleichzeitig angemeldeten Benutzern
 geprüft, sowohl mit dem PHP-Testserver als auch unter Apache in einem Unterordner
@@ -309,6 +363,9 @@ geprüft, sowohl mit dem PHP-Testserver als auch unter Apache in einem Unterordn
 - Sprach- und Videoanruf einschließlich Ablehnen und verpasstem Anruf
 - Zugriffsschutz (fremde Chats und Dateien), eingeschleuster Code, gefährliche Dateien
 - Kurzes Polling und Wiederverbinden nach einem Serverausfall
+- Browser-Benachrichtigungen: Verschlüsselung und Signatur gegen eine unabhängige
+  Bibliothek geprüft, Versand nur an Geräte, die gerade nicht in die App schauen
+- Tonformate des iPhones (MP4/AAC): Sprachnachricht abspielen, Funk live mithören
 
 **Noch nicht auf einem echten Gerät erprobt** ist die Android-Hülle: Sie lässt sich
 fehlerfrei bauen, und ihre Schnittstellen zur Web-App sind getestet – das Verhalten
@@ -316,6 +373,13 @@ im Hintergrund (Benachrichtigungen, Funk bei geschlossener App, Lautsprecher-Ums
 bei Anrufen) muss sich aber auf den eigenen Handys noch bewähren, da sich Hersteller
 hier unterschiedlich verhalten. Anrufe über Mobilfunk hängen zusätzlich vom Netz ab
 (siehe TURN).
+
+Ebenfalls **nicht auf einem echten Gerät erprobt** ist die Nutzung auf dem **iPhone**.
+Geprüft sind die Bausteine dafür – Tonformate, Benachrichtigungen, Anzeige der
+Installationshinweise –, aber nur in Chromium; ein iPhone stand für die Tests nicht
+zur Verfügung. Insbesondere die Zustellung der Benachrichtigungen über Apple, das
+Verhalten der Bildschirmtastatur und das Live-Mithören beim Funk müssen dort noch
+ausprobiert werden.
 
 ---
 

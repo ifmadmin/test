@@ -13,6 +13,7 @@ error_reporting(E_ALL);
 require __DIR__ . '/lib/core.php';
 require __DIR__ . '/lib/auth.php';
 require __DIR__ . '/lib/model.php';
+require __DIR__ . '/lib/notify.php';
 
 set_exception_handler(function (Throwable $e) {
     error_log('Funkkreis: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
@@ -49,6 +50,9 @@ if (!is_file($file)) {
     fail('bad_action', 'Unbekannte Aktion.', 404);
 }
 require $file;
+
+// Tabellen anlegen bzw. nach einem Update ergänzen (kostet nur eine winzige Abfrage)
+ensure_schema();
 
 $fn = 'api_' . $area . '_' . $name;
 if (!function_exists($fn)) {

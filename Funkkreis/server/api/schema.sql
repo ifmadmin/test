@@ -158,3 +158,19 @@ CREATE TABLE IF NOT EXISTS fk_ptt_live (
   created_at BIGINT NOT NULL,
   KEY ix_chat (chat_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Geräte, die Web-Push-Benachrichtigungen erhalten (Browser, iPhone-Home-Bildschirm)
+CREATE TABLE IF NOT EXISTS fk_push_subs (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  session_id INT UNSIGNED NOT NULL,
+  endpoint_hash CHAR(64) NOT NULL,
+  endpoint TEXT NOT NULL,
+  p256dh VARCHAR(120) NOT NULL,
+  auth VARCHAR(40) NOT NULL,
+  visible_at BIGINT NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL,
+  UNIQUE KEY uq_endpoint (endpoint_hash),
+  KEY ix_user (user_id),
+  KEY ix_session (session_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

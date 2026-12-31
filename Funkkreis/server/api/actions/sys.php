@@ -7,7 +7,6 @@
 /** Erreichbarkeitstest (wird auch von der Android-App bei der Einrichtung genutzt). */
 function api_sys_ping(): array
 {
-    ensure_schema();
     return [
         'ok'       => true,
         'app'      => 'funkkreis',
@@ -20,7 +19,6 @@ function api_sys_ping(): array
 /** Alles, was die App beim Start braucht. */
 function api_sys_bootstrap(): array
 {
-    ensure_schema();
     $me = require_user();
     maybe_cleanup();
     mark_all_delivered($me['id']);
@@ -49,6 +47,8 @@ function api_sys_bootstrap(): array
             'ptt_max'        => (int) cfg('ptt_max_seconds'),
             'voice_max'      => (int) cfg('voice_max_seconds'),
             'invite_code'    => $me['is_admin'] ? (string) setting('invite_code', '') : null,
+            // Öffentlicher Schlüssel für Web-Push (null = vom Server nicht unterstützt)
+            'push_key'       => ($k = push_keys()) ? $k['public'] : null,
         ],
     ];
 }
@@ -79,6 +79,7 @@ function api_sys_poll(): void
 
     // Anwesenheit aktualisieren
     if ($visible) {
+        push_mark_visible($me['session_id'], true);     // dieses Gerät braucht gerade keine Push-Benachrichtigung
         $now = now_ms();
         if ($now - (int) $me['last_seen'] > 10000) {
             $wasOffline = $now - (int) $me['last_seen'] > FK_ONLINE_MS;
@@ -125,8 +126,9 @@ function api_sys_poll(): void
             }
         }
         // Während des Wartens online bleiben
-        if ($visible && $t - $lastSeenAt >= 15) {
+        if ($visible && $t - $lastSeenAt >= 12) {
             q('UPDATE fk_users SET last_seen = ? WHERE id = ?', [now_ms(), $uid]);
+            push_mark_visible($me['session_id'], true);
             $lastSeenAt = $t;
         }
     }
@@ -158,76 +160,6 @@ function api_sys_poll(): void
     json_out(['cursor' => $cursor, 'events' => $out, 'online' => online_user_ids()]);
 }
 
-/**
- * Ergänzt Ereignisse um fertige Texte für Android-Benachrichtigungen, damit
- * der Hintergrunddienst nichts über Chats und Benutzer wissen muss.
- */
-function add_notification_texts(array $events, int $uid): array
-{
-    $users = [];
-    foreach (rows('SELECT id, display_name FROM fk_users') as $u) {
-        $users[(int) $u['id']] = $u['display_name'];
-    }
-    $chatCache = [];
-    $chatInfo = function (int $chatId) use (&$chatCache, $uid) {
-        if (!isset($chatCache[$chatId])) {
-            $chatCache[$chatId] = row(
-                'SELECT c.type, c.title, cm.muted, cm.ptt_listen FROM fk_chats c
-                   JOIN fk_chat_members cm ON cm.chat_id = c.id AND cm.user_id = ? WHERE c.id = ?',
-                [$uid, $chatId]
-            ) ?: ['type' => 'direct', 'title' => '', 'muted' => 1, 'ptt_listen' => 0];
-        }
-        return $chatCache[$chatId];
-    };
-
-    foreach ($events as &$e) {
-        $d = $e['data'];
-        if ($e['type'] === 'message' && isset($d['message'])) {
-            $m = $d['message'];
-            $c = $chatInfo((int) $m['chat_id']);
-            $sender = $users[(int) $m['sender_id']] ?? 'Jemand';
-            $own = (int) $m['sender_id'] === $uid;
-            $quiet = $own || $m['type'] === 'system' || $c['muted'];
-            if ($m['type'] === 'call') {
-                $missed = ($m['meta']['status'] ?? '') === 'missed';
-                $quiet = $quiet || !$missed;
-                $text = $missed ? '📞 Verpasster Anruf' : '📞 Anruf';
-            } else {
-                $text = message_preview($m);
-            }
-            $e['notify'] = [
-                'chat_id' => (int) $m['chat_id'],
-                'title'   => $c['type'] === 'group' ? $c['title'] : $sender,
-                'text'    => $c['type'] === 'group' ? $sender . ': ' . $text : $text,
-                'silent'  => (bool) $quiet,
-                'ptt'     => $m['type'] === 'ptt',
-            ];
-        } elseif ($e['type'] === 'ptt_start') {
-            $c = $chatInfo((int) $d['chat_id']);
-            $sender = $users[(int) $d['user_id']] ?? 'Jemand';
-            $e['notify'] = [
-                'chat_id' => (int) $d['chat_id'],
-                'title'   => $c['type'] === 'group' ? $c['title'] : $sender,
-                'text'    => '📻 ' . $sender . ' funkt …',
-                'silent'  => !$c['ptt_listen'] || $c['muted'],
-            ];
-        } elseif ($e['type'] === 'ptt_end') {
-            $c = $chatInfo((int) $d['chat_id']);
-            $e['notify'] = ['chat_id' => (int) $d['chat_id'], 'silent' => !$c['ptt_listen'] || $c['muted']];
-        } elseif ($e['type'] === 'call_invite' && isset($d['call'])) {
-            $caller = $users[(int) $d['call']['caller_id']] ?? 'Jemand';
-            $e['notify'] = [
-                'chat_id' => (int) $d['call']['chat_id'],
-                'title'   => $caller,
-                'text'    => !empty($d['call']['video']) ? 'Eingehender Videoanruf' : 'Eingehender Anruf',
-                'silent'  => false,
-            ];
-        }
-    }
-    unset($e);
-    return $events;
-}
-
 /** "schreibt gerade …" an die anderen Mitglieder melden. */
 function api_sys_typing(): array
 {
@@ -251,6 +183,7 @@ function api_sys_typing(): array
 function api_sys_away(): array
 {
     $me = require_user();
+    push_mark_visible($me['session_id'], false);        // ab jetzt wieder Push-Benachrichtigungen
     $now = now_ms();
     if ($now - (int) $me['last_seen'] <= FK_ONLINE_MS) {
         $seen = $now - FK_ONLINE_MS - 1000;

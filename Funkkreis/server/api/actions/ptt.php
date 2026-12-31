@@ -98,10 +98,13 @@ function api_ptt_start(): array
             fail('busy', 'Kanal belegt – es funkt gerade jemand.', 409, ['user_id' => (int) $busy['sender_id']]);
         }
     }
-    $mime = explode(';', str_in($in, 'mime', 60))[0];
+    // Format des Senders, z. B. "audio/webm;codecs=opus" oder "audio/mp4;codecs=mp4a.40.2"
+    $full = str_in($in, 'mime', 80);
+    $mime = trim(explode(';', $full)[0]);
     if (!in_array($mime, ['audio/webm', 'audio/ogg', 'audio/mp4'], true)) {
         $mime = 'audio/webm';
     }
+    $codec = preg_match('/codecs\s*=\s*"?([A-Za-z0-9.]{1,20})/', $full, $cm) ? $cm[1] : '';
     $now = now_ms();
     $name = bin2hex(random_bytes(20));
     $fileId = insert(
@@ -119,6 +122,7 @@ function api_ptt_start(): array
         'file_id' => $fileId,
         'user_id' => $me['id'],
         'mime'    => $mime,
+        'codec'   => $codec,
         'at'      => $now,
     ]);
     return ['file_id' => $fileId, 'max_seconds' => (int) cfg('ptt_max_seconds')];

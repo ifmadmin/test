@@ -264,3 +264,24 @@ FK.ui.copy = async function (text) {
   }
   FK.ui.toast('Kopiert');
 };
+
+/* ---------- iPhone: Platz für die Bildschirmtastatur -------------------------
+   Android verkleinert die Seite, wenn die Tastatur erscheint. Das iPhone legt
+   die Tastatur über die Seite; ohne Gegenmaßnahme läge das Eingabefeld
+   dahinter. Deshalb wird die tatsächlich sichtbare Höhe als CSS-Variable
+   --app-h bereitgestellt, an der sich alle bildschirmfüllenden Ebenen ausrichten. */
+(function () {
+  const vv = window.visualViewport;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!vv || !ios) return;
+  const update = () => {
+    if (vv.scale > 1.01) return;                       // beim Hineinzoomen nichts verändern
+    const root = document.documentElement.style;
+    root.setProperty('--app-h', Math.round(vv.height) + 'px');
+    root.setProperty('--app-top', Math.round(vv.offsetTop) + 'px');
+    if (FK.state.activeChat && FK.chat.nearBottom()) FK.chat.scrollBottom(false);
+  };
+  vv.addEventListener('resize', update);
+  vv.addEventListener('scroll', update);
+  update();
+})();
