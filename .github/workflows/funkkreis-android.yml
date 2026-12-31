@@ -1,6 +1,11 @@
 # Baut die Android-App "Funkkreis" und stellt die APK zum Herunterladen bereit.
 #
-# Die fertige APK findest du auf GitHub unter  Actions > (letzter Lauf) > Artifacts.
+# Die fertige APK gibt es an zwei Stellen:
+#   - als direkten Download unter  Releases  (ohne Anmeldung, zum Weitergeben)
+#   - unter  Actions > (letzter Lauf) > Artifacts  (jeder einzelne Lauf)
+#
+# Ein neuer Release entsteht automatisch, sobald die Versionsnummer
+# (versionName in Funkkreis/android/app/build.gradle.kts) erhöht wird.
 #
 # Optional – eigene Signatur (empfohlen, damit sich Updates über die alte App
 # installieren lassen). Dazu unter  Settings > Secrets and variables > Actions
@@ -64,7 +69,12 @@ jobs:
           FUNKKREIS_KEY_PASSWORD: ${{ secrets.FUNKKREIS_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace assembleRelease -Pfunkkreis.serverUrl="$SERVER_URL"
+          # Ohne Angabe gilt die Adresse aus gradle.properties
+          if [ -n "$SERVER_URL" ]; then
+            ./gradlew --no-daemon --stacktrace assembleRelease -Pfunkkreis.serverUrl="$SERVER_URL"
+          else
+            ./gradlew --no-daemon --stacktrace assembleRelease
+          fi
           cp app/build/outputs/apk/release/app-release.apk Funkkreis.apk
 
       - name: APK bereitstellen
@@ -73,3 +83,46 @@ jobs:
           name: Funkkreis-APK
           path: Funkkreis/android/Funkkreis.apk
           if-no-files-found: error
+
+  release:
+    name: Download-Link bereitstellen
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # nur dieser Schritt darf einen Release anlegen
+    steps:
+      - name: Quellcode holen
+        uses: actions/checkout@v4
+
+      - name: APK holen
+        uses: actions/download-artifact@v4
+        with:
+          name: Funkkreis-APK
+          path: dist
+
+      - name: Release anlegen (nur bei neuer Versionsnummer)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' Funkkreis/android/app/build.gradle.kts | head -1)
+          TAG="funkkreis-v$VERSION"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG gibt es schon – die veröffentlichte APK bleibt unverändert."
+            exit 0
+          fi
+          cat > notes.md <<'NOTES'
+          **Funkkreis für Android**
+
+          1. `Funkkreis.apk` unten herunterladen (am besten direkt auf dem Handy).
+          2. Die Datei antippen und die Installation aus „unbekannter Quelle“ erlauben.
+          3. App öffnen, anmelden bzw. mit dem Einladungscode registrieren.
+          4. Mikrofon und Benachrichtigungen erlauben, danach unter *Einstellungen* einmal
+             „Akku-Optimierung ausschalten“ antippen.
+
+          Hinweis zu Updates: Ist bereits eine ältere Version installiert und lässt sich diese
+          nicht aktualisieren, die alte App vorher deinstallieren.
+          NOTES
+          sed -i 's/^          //' notes.md
+          gh release create "$TAG" dist/Funkkreis.apk --target "$GITHUB_SHA" \
+            --title "Funkkreis $VERSION (Android)" --notes-file notes.md

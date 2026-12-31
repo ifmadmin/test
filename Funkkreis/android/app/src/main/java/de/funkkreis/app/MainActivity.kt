@@ -179,6 +179,23 @@ class MainActivity : Activity() {
     private fun isAppUrl(url: String?): Boolean =
         isServerUrl(url) || (url != null && url.startsWith("file:///android_asset/"))
 
+    /**
+     * Leitet der Server auf dieselbe Adresse in anderer Schreibweise um (mit/ohne "www.",
+     * andere Groß-/Kleinschreibung im Pfad), wird diese als neue Server-Adresse gemerkt.
+     */
+    private fun adoptRedirect(target: Uri): Boolean {
+        if (prefs.serverUrl.isEmpty() || target.scheme != "https") return false
+        val server = Uri.parse(prefs.serverUrl)
+        val oldHost = (server.host ?: "").lowercase().removePrefix("www.")
+        val newHost = (target.host ?: "").lowercase().removePrefix("www.")
+        val basePath = server.path ?: "/"
+        val targetPath = target.path ?: "/"
+        if (oldHost.isEmpty() || oldHost != newHost || !targetPath.startsWith(basePath, ignoreCase = true)) return false
+        val port = if (target.port > 0) ":" + target.port else ""
+        prefs.serverUrl = "https://" + target.host + port + targetPath.substring(0, basePath.length)
+        return true
+    }
+
     /** Gleiche Herkunft (Protokoll, Rechner, Port) wie der eingestellte Server? */
     private fun isServerOrigin(origin: Uri?): Boolean {
         if (origin == null || prefs.serverUrl.isEmpty()) return false
@@ -190,6 +207,9 @@ class MainActivity : Activity() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url.toString()
             if (isAppUrl(url)) return false
+            // Der Server leitet auf eine andere Schreibweise seiner Adresse um (z. B. mit "www."):
+            // diese Adresse übernehmen, statt den Browser zu öffnen
+            if (request.isForMainFrame && request.isRedirect && adoptRedirect(request.url)) return false
             openExternal(request.url)           // fremde Links im Browser bzw. der passenden App öffnen
             return true
         }
@@ -490,9 +510,10 @@ class MainActivity : Activity() {
         }
         Thread {
             var ok = false
+            var base: String = url
             var message = "Unter dieser Adresse wurde kein Funkkreis-Server gefunden."
             try {
-                val conn = URL(url + "api/?a=sys.ping").openConnection() as HttpURLConnection
+                val conn = URL(url + PING).openConnection() as HttpURLConnection
                 conn.connectTimeout = 10000
                 conn.readTimeout = 10000
                 conn.setRequestProperty("Accept", "application/json")
@@ -500,6 +521,9 @@ class MainActivity : Activity() {
                     if (conn.responseCode == 200) {
                         val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
                         ok = json.optString("app") == "funkkreis"
+                        // Hat der Server umgeleitet (z. B. auf "www."), die endgültige Adresse merken
+                        val finalUrl = conn.url.toString()
+                        if (finalUrl.startsWith("https://") && finalUrl.endsWith(PING)) base = finalUrl.removeSuffix(PING)
                     }
                 } finally {
                     conn.disconnect()
@@ -511,7 +535,7 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 if (ok) {
-                    prefs.serverUrl = url
+                    prefs.serverUrl = base
                     prefs.cursor = 0L
                     loadStart()
                 } else {
@@ -639,6 +663,7 @@ class MainActivity : Activity() {
         const val EXTRA_CHAT = "chat_id"
         private const val SETUP_PAGE = "file:///android_asset/setup.html"
         private const val OFFLINE_PAGE = "file:///android_asset/offline.html"
+        private const val PING = "api/?a=sys.ping"
 
         private const val REQ_FILE = 10
         private const val REQ_CAMERA = 11

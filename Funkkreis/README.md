@@ -93,14 +93,20 @@ location ~ \.php$ {
 
 ## 2. Android-App
 
-Die App fragt beim ersten Start einmal nach der **Server-Adresse** und merkt sie sich.
+Die Server-Adresse ist fest eingebaut (siehe unten); ohne diese Angabe fragt die App
+beim ersten Start einmal danach und merkt sie sich.
 
 ### Fertige APK herunterladen
 
-Bei jeder Änderung im Ordner `android/` baut GitHub die App automatisch:
-**GitHub › Actions › „Funkkreis Android-App“ › letzter Lauf › Artifacts › `Funkkreis-APK`**.
-Die ZIP-Datei enthält `Funkkreis.apk`. Aufs Handy kopieren, antippen und die
-Installation aus „unbekannter Quelle“ erlauben.
+Die aktuelle APK steht auf GitHub unter **Releases** als `Funkkreis.apk` bereit –
+ohne Anmeldung, der Link lässt sich einfach weitergeben. Am besten direkt auf dem
+Handy öffnen, die Datei antippen und die Installation aus „unbekannter Quelle“
+erlauben.
+
+Bei jeder Änderung im Ordner `android/` baut GitHub die App automatisch neu
+(*Actions › „Funkkreis Android-App“ › letzter Lauf › Artifacts*). Ein neuer Release
+entsteht, sobald in `android/app/build.gradle.kts` die Versionsnummer
+(`versionCode` und `versionName`) erhöht wird.
 
 ### Selbst bauen
 
@@ -112,16 +118,17 @@ cd Funkkreis/android
 
 Benötigt werden Java 17 und das Android SDK (z. B. über Android Studio).
 
-### Server-Adresse fest einbauen (optional)
+### Fest eingebaute Server-Adresse
 
-Damit niemand die Adresse eintippen muss: in `android/gradle.properties`
+Damit niemand die Adresse eintippen muss, steht sie in `android/gradle.properties`:
 
 ```
-funkkreis.serverUrl=https://chat.example.de/
+funkkreis.serverUrl=https://jahnkow.de/funkkreis/
 ```
 
-eintragen – oder den Build auf GitHub von Hand starten (*Run workflow*) und die
-Adresse dort angeben.
+Bleibt die Zeile leer, fragt die App beim ersten Start nach der Adresse. Für einen
+einzelnen Build mit anderer Adresse lässt sich der Lauf auf GitHub auch von Hand
+starten (*Run workflow*) und die Adresse dort angeben.
 
 ### Eigene Signatur (empfohlen)
 
