@@ -3,8 +3,8 @@
  * Funkkreis – Kernfunktionen: Konfiguration, Datenbank, Ein-/Ausgabe.
  */
 
-const FK_VERSION = '1.1.0';
-const FK_SCHEMA  = 2;
+const FK_VERSION = '1.2.0';
+const FK_SCHEMA  = 3;
 const FK_COOKIE  = 'fk_session';
 
 // ---------------------------------------------------------------------------
@@ -70,6 +70,7 @@ function cfg(?string $key = null, $default = null)
             'session_days'      => 180,
             'ptt_max_seconds'   => 120,
             'voice_max_seconds' => 600,
+            'call_max_participants' => 8,
             'push_contact'      => '',
             'push_hosts'        => [],
             'debug'             => false,

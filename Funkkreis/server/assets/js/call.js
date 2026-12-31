@@ -18,7 +18,9 @@ FK.call = {
   async start(chatId, video) {
     const chat = FK.state.chats[chatId];
     if (!chat || this.cur) return;
-    if (chat.type !== 'direct' || FK.isSelfChat(chat)) { FK.ui.toast('Anrufe gibt es in Einzelchats. Für Gruppen nimm den Funk.'); return; }
+    if (chat.type === 'group') { FK.gcall.start(chatId, video); return; }      // Gruppen: siehe gcall.js
+    if (FK.isSelfChat(chat)) { FK.ui.toast('Du kannst dich nicht selbst anrufen.'); return; }
+    if (FK.gcall.cur) { FK.ui.toast('Du bist bereits in einem Gruppenanruf.'); return; }
     if (!this.supported()) { FK.ui.toast('Dieses Gerät unterstützt keine Anrufe (HTTPS erforderlich).', 'error'); return; }
     if (FK.funk.tx) FK.funk.release();
     FK.funk.stopRx();
@@ -43,7 +45,8 @@ FK.call = {
 
   onInvite(call) {
     if (!this.supported()) return;
-    if (this.cur || FK.recorder.active) return;            // schon im Gespräch -> hier nicht klingeln
+    if (this.cur || FK.gcall.cur || FK.recorder.active) return;   // schon im Gespräch -> hier nicht klingeln
+    FK.gcall.stopRing();
     if (Date.now() - call.at > 45000) return;
     if (FK.funk.tx) FK.funk.release();
     FK.funk.stopRx();

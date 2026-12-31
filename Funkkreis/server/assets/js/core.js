@@ -14,6 +14,7 @@ window.FK = {
     activeChat: 0,
     typing: {},           // chatId -> { userId: { kind, until } }
     live: {},             // chatId -> { userId, fileId } laufender Funkspruch
+    gcalls: {},           // chatId -> laufender Gruppenanruf
   },
   native: window.FunkkreisNative || null,   // Brücke zur Android-App (falls vorhanden)
 };
@@ -259,6 +260,11 @@ FK.previewText = function (m) {
 FK.callText = function (m) {
   const meta = m.meta || {};
   const mine = m.sender_id === FK.state.me.id;
+  if (meta.group) {
+    const gkind = meta.video ? 'Gruppen-Videoanruf' : 'Gruppenanruf';
+    if (meta.status === 'missed') return mine ? '📞 ' + gkind + ' – niemand beigetreten' : '📞 Verpasster ' + gkind;
+    return '📞 ' + gkind + (meta.count ? ' · ' + meta.count + ' Teilnehmer' : '') + (meta.duration ? ' · ' + FK.fmtDuration(meta.duration) : '');
+  }
   const kind = meta.video ? 'Videoanruf' : 'Anruf';
   if (meta.status === 'missed') return mine ? '📞 ' + kind + ' – nicht erreicht' : '📞 Verpasster ' + kind;
   if (meta.status === 'declined') return '📞 ' + kind + ' abgelehnt';

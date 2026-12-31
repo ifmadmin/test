@@ -17,7 +17,7 @@ Webseite allein nicht kann (Benachrichtigungen im Hintergrund, Kamera, Mikrofon)
 | **Medien** | Fotos (werden automatisch verkleinert), Videos, beliebige Dateien, Kamera, Standort, Bildbetrachter, Medienübersicht je Chat |
 | **Sprache** | Sprachnachrichten mit Wellenform und 1×/1,5×/2×-Wiedergabe |
 | **Funk** | Walkie-Talkie: Taste halten, beim Gegenüber macht es „düdüt“ und der Funkspruch ist **live** zu hören (ca. 1 Sekunde Verzögerung). Danach steht er als Sprachnachricht im Chat. Funktioniert in Einzelchats und Gruppen. |
-| **Anrufe** | Sprach- und Videoanrufe zwischen zwei Personen (WebRTC, direkt von Gerät zu Gerät) |
+| **Anrufe** | Sprach- und Videoanrufe zu zweit und als **Gruppenanruf** mit bis zu 8 Teilnehmern (WebRTC, direkt von Gerät zu Gerät) |
 | **Status** | Haken für gesendet/zugestellt/gelesen, „schreibt …“, online / zuletzt online |
 | **Ordnung** | Anheften, Stummschalten, Archivieren, Verlauf leeren, Filter „Ungelesen“ und „Gruppen“ |
 | **Gruppen** | Mitglieder hinzufügen/entfernen, Admins, Name, Beschreibung, Bild |
@@ -38,7 +38,7 @@ Funkkreis/
 │   │   ├── schema.sql          Datenbanktabellen (werden automatisch angelegt)
 │   │   ├── index.php           Einstieg: api/?a=bereich.aktion
 │   │   ├── lib/                Datenbank, Anmeldung, Datenmodell
-│   │   └── actions/            Je Bereich eine Datei: auth, chats, messages, files, ptt, calls …
+│   │   └── actions/            Je Bereich eine Datei: auth, chats, messages, files, ptt, calls, gcalls …
 │   ├── assets/              CSS, JavaScript (jQuery), Schrift, Icons
 │   └── storage/             Hochgeladene Dateien (von außen nicht erreichbar)
 └── android/    Die Android-Hülle (Kotlin, Gradle)
@@ -201,7 +201,8 @@ Was auf dem iPhone anders ist als in der Android-App:
 - **Ton zwischen iPhone und Android:** Empfohlen ist iOS 17.4 oder neuer. Ältere
   iPhones können Sprachnachrichten und Funksprüche von Android-Geräten unter
   Umständen nicht abspielen.
-- **Anrufe** klingeln nur, solange die App geöffnet ist; sonst kommt eine Benachrichtigung.
+- **Anrufe** (auch Gruppenanrufe) klingeln nur, solange die App geöffnet ist; sonst kommt
+  eine Benachrichtigung.
 
 ### PC und andere Browser
 
@@ -249,6 +250,7 @@ Benachrichtigungen wird nichts über fremde Dienste gesendet.
 | `poll_interval_ms` | Wie oft der Server währenddessen in die Datenbank schaut (Standard 300 ms) |
 | `short_poll_ms` | Abstand der Abfragen beim kurzen Polling (Standard 2500 ms) |
 | `ice_servers` | STUN-/TURN-Server für Anrufe |
+| `call_max_participants` | Höchstzahl der Teilnehmer eines Gruppenanrufs (Standard 8) |
 | `push_contact` | Optionale Kontaktadresse für die Zustelldienste der Browser-Benachrichtigungen |
 | `session_days` | Gültigkeit einer Anmeldung (Standard 180 Tage) |
 | `ptt_max_seconds`, `voice_max_seconds` | Höchstdauer von Funkspruch bzw. Sprachnachricht |
@@ -280,6 +282,26 @@ Firmennetzen klappt die direkte Verbindung trotzdem nicht – dann wird ein eige
 
 Der **Funk** ist davon unabhängig: Er läuft immer über den eigenen Server und
 funktioniert in jedem Netz.
+
+### Gruppenanrufe
+
+In jeder Gruppe starten die Hörer- und Kamera-Knöpfe oben im Chat einen Gruppenanruf.
+Bei allen Mitgliedern klingelt es; wer nicht sofort abnimmt, kann später über die
+Leiste „Gruppenanruf läuft – Beitreten“ im Chat dazukommen. Der Anruf endet, wenn der
+Letzte auflegt, und steht danach mit Dauer und Teilnehmerzahl im Verlauf. Über den
+Pfeil oben links lässt sich der Anruf verkleinern, um nebenbei zu chatten.
+
+Technisch verbindet sich dabei **jedes Gerät direkt mit jedem anderen** – einen
+eigenen Medienserver braucht es nicht. Das hat Grenzen:
+
+- Jeder Teilnehmer sendet sein Bild an alle anderen. Je mehr Leute, desto mehr
+  Datenvolumen und Akku kostet es; die App senkt die Bildqualität deshalb automatisch.
+  Für Videoanrufe sind bis etwa 4–5 Teilnehmer angenehm, mit reinem Ton auch 8.
+- Die Obergrenze steht in `call_max_participants` (Standard 8).
+- Für die Verbindung zwischen je zwei Geräten gilt dasselbe wie bei Einzelanrufen:
+  In schwierigen Netzen hilft ein TURN-Server. Ohne ihn kann es vorkommen, dass
+  einzelne Teilnehmer einander nicht hören, obwohl sie die übrigen hören.
+- Stummgeschaltete Gruppen klingeln nicht; der Anruf ist dort trotzdem sichtbar.
 
 ---
 
@@ -341,7 +363,8 @@ verteilt es an die zuständige Stelle.
 | `chatview.js` | Geöffneter Chat: anzeigen, schreiben, senden |
 | `media.js` | Bilder verkleinern, Hochladen, Mikrofon, Player, Bildbetrachter |
 | `funk.js` | Walkie-Talkie (senden und live empfangen) |
-| `call.js` | Sprach- und Videoanrufe |
+| `call.js` | Sprach- und Videoanrufe zu zweit |
+| `gcall.js` | Gruppenanrufe (jeder mit jedem verbunden) |
 | `emoji.js`, `sound.js` | Emoji-Auswahl, Töne (werden im Browser erzeugt) |
 | `settings.js` | Einstellungen, Profil, Gruppeninfo, Verwaltung |
 | `realtime.js`, `app.js` | Echtzeit-Schleife, Start und Anmeldung |
@@ -361,6 +384,8 @@ geprüft, sowohl mit dem PHP-Testserver als auch unter Apache in einem Unterordn
   Bearbeiten, Löschen, Weiterleiten, Suche, Lesebestätigungen, Gruppenverwaltung
 - Funk: Live-Empfang während des Sprechens, belegter Kanal, Abbruch, späteres Abspielen
 - Sprach- und Videoanruf einschließlich Ablehnen und verpasstem Anruf
+- Gruppenanruf mit vier Teilnehmern (Bild und Ton von jedem zu jedem), späteres
+  Beitreten, Auflegen einzelner, Obergrenze, Wechsel auf ein zweites Gerät
 - Zugriffsschutz (fremde Chats und Dateien), eingeschleuster Code, gefährliche Dateien
 - Kurzes Polling und Wiederverbinden nach einem Serverausfall
 - Browser-Benachrichtigungen: Verschlüsselung und Signatur gegen eine unabhängige

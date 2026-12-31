@@ -52,7 +52,8 @@ function add_notification_texts(array $events, int $uid): array
             if ($m['type'] === 'call') {
                 $missed = ($m['meta']['status'] ?? '') === 'missed';
                 $quiet = $quiet || !$missed;
-                $text = $missed ? '📞 Verpasster Anruf' : '📞 Anruf';
+                $group = !empty($m['meta']['group']);
+                $text = $missed ? ($group ? '📞 Verpasster Gruppenanruf' : '📞 Verpasster Anruf') : ($group ? '📞 Gruppenanruf' : '📞 Anruf');
             } else {
                 $text = message_preview($m);
             }
@@ -77,12 +78,24 @@ function add_notification_texts(array $events, int $uid): array
             $e['notify'] = ['chat_id' => (int) $d['chat_id'], 'silent' => !$c['ptt_listen'] || $c['muted']];
         } elseif ($e['type'] === 'call_invite' && isset($d['call'])) {
             $caller = $users[(int) $d['call']['caller_id']] ?? 'Jemand';
-            $e['notify'] = [
-                'chat_id' => (int) $d['call']['chat_id'],
-                'title'   => $caller,
-                'text'    => !empty($d['call']['video']) ? 'Eingehender Videoanruf' : 'Eingehender Anruf',
-                'silent'  => false,
-            ];
+            $video = !empty($d['call']['video']);
+            if (!empty($d['call']['group'])) {
+                // Gruppenanruf: Titel ist die Gruppe; stummgeschaltete Gruppen klingeln nicht
+                $c = $chatInfo((int) $d['call']['chat_id']);
+                $e['notify'] = [
+                    'chat_id' => (int) $d['call']['chat_id'],
+                    'title'   => $c['title'] !== '' ? $c['title'] : 'Gruppenanruf',
+                    'text'    => $caller . ' startet einen ' . ($video ? 'Gruppen-Videoanruf' : 'Gruppenanruf'),
+                    'silent'  => (bool) $c['muted'],
+                ];
+            } else {
+                $e['notify'] = [
+                    'chat_id' => (int) $d['call']['chat_id'],
+                    'title'   => $caller,
+                    'text'    => $video ? 'Eingehender Videoanruf' : 'Eingehender Anruf',
+                    'silent'  => false,
+                ];
+            }
         }
     }
     unset($e);

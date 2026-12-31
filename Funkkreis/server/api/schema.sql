@@ -174,3 +174,28 @@ CREATE TABLE IF NOT EXISTS fk_push_subs (
   KEY ix_user (user_id),
   KEY ix_session (session_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Gruppenanrufe: ein Eintrag je Anruf …
+CREATE TABLE IF NOT EXISTS fk_group_calls (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  chat_id INT UNSIGNED NOT NULL,
+  started_by INT UNSIGNED NOT NULL,
+  video TINYINT(1) NOT NULL DEFAULT 0,
+  status VARCHAR(10) NOT NULL DEFAULT 'active',
+  max_count INT UNSIGNED NOT NULL DEFAULT 0,
+  created_at BIGINT NOT NULL,
+  ended_at BIGINT NULL,
+  KEY ix_chat (chat_id, status),
+  KEY ix_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- … und wer gerade daran teilnimmt (Zeile wird beim Auflegen gelöscht)
+CREATE TABLE IF NOT EXISTS fk_group_call_members (
+  call_id INT UNSIGNED NOT NULL,
+  user_id INT UNSIGNED NOT NULL,
+  session_id INT UNSIGNED NOT NULL,
+  joined_at BIGINT NOT NULL,
+  alive_at BIGINT NOT NULL,
+  PRIMARY KEY (call_id, user_id),
+  KEY ix_alive (alive_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

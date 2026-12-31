@@ -45,6 +45,10 @@ return [
         ['urls' => 'stun:stun.cloudflare.com:3478'],
     ],
 
+    // Höchstzahl der Teilnehmer eines Gruppenanrufs. Jedes Gerät ist dabei direkt
+    // mit jedem anderen verbunden; mehr als 8 überfordern viele Handys.
+    'call_max_participants' => 8,
+
     // --- Benachrichtigungen im Browser / auf dem iPhone (Web-Push) --------------
     // Funktioniert ohne weitere Einrichtung, sofern PHP die Erweiterungen
     // "openssl" und "curl" hat. Optional: Kontaktadresse, die den Zustelldiensten

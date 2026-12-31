@@ -24,6 +24,7 @@ FK.funk = {
     const chat = FK.state.chats[chatId];
     if (!chat) { FK.ui.toast('Bitte zuerst einen Kanal wählen.'); return; }
     if (FK.recorder.active || FK.call.cur) return;
+    if (FK.gcall.cur) { FK.ui.toast('Während eines Gruppenanrufs ist der Funk aus.'); return; }
     const live = FK.state.live[chatId];
     if (live) {
       FK.sound.play('busy');
@@ -132,7 +133,7 @@ FK.funk = {
   /** Soll ein Funkspruch aus diesem Chat automatisch abgespielt werden? */
   shouldPlay(chatId) {
     const chat = FK.state.chats[chatId];
-    return !!chat && chat.ptt && FK.prefs.get('pttAuto') && !FK.call.cur;
+    return !!chat && chat.ptt && FK.prefs.get('pttAuto') && !FK.call.cur && !FK.gcall.cur;
   },
 
   /** Ereignis: jemand hat die Sprechtaste gedrückt. */

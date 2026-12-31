@@ -85,11 +85,16 @@ FK.rt = {
       case 'presence': FK.app.onPresence(d); break;
       case 'ptt_start': FK.funk.onStart(d); break;
       case 'ptt_end': FK.funk.onEnd(d); break;
-      case 'call_invite': FK.call.onInvite(d.call); break;
+      // Anrufe: Ereignisse mit group=true gehören zu einem Gruppenanruf
+      case 'call_invite': if (d.call.group) FK.gcall.onInvite(d.call); else FK.call.onInvite(d.call); break;
       case 'call_accept': FK.call.onAccept(d); break;
       case 'call_signal': FK.call.onSignal(d); break;
-      case 'call_end': FK.call.onEnd(d); break;
-      case 'call_taken': FK.call.onTaken(d); break;
+      case 'call_end': if (d.group) FK.gcall.onCallEnd(d); else FK.call.onEnd(d); break;
+      case 'call_taken': if (d.group) FK.gcall.onTaken(d); else FK.call.onTaken(d); break;
+      case 'gcall_state': FK.gcall.onState(d); break;
+      case 'gcall_join': FK.gcall.onJoin(d); break;
+      case 'gcall_leave': FK.gcall.onLeave(d); break;
+      case 'gcall_signal': FK.gcall.onSignal(d); break;
     }
   },
 };

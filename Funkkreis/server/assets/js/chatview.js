@@ -97,8 +97,11 @@ FK.chat = {
     if (!chat) return;
     $('#chatAvatar').html(FK.avatar(chat, { dot: false }));
     $('#chatTitle').text(FK.chatTitle(chat));
-    const direct = chat.type === 'direct' && !FK.isSelfChat(chat);
-    $('#chatCallAudio, #chatCallVideo').prop('hidden', !direct);
+    // Anrufen geht in Einzelchats (zu zweit) und in Gruppen (Gruppenanruf)
+    const callable = chat.type === 'group' || !FK.isSelfChat(chat);
+    $('#chatCallAudio, #chatCallVideo').prop('hidden', !callable);
+    $('#chatCallAudio').attr('title', chat.type === 'group' ? 'Gruppenanruf' : 'Anruf');
+    $('#chatCallVideo').attr('title', chat.type === 'group' ? 'Gruppen-Videoanruf' : 'Videoanruf');
     this.renderSub();
   },
 
@@ -107,6 +110,15 @@ FK.chat = {
     if (!chat) return;
     const $sub = $('#chatSub').removeClass('is-typing is-online');
     const live = FK.state.live[chat.id];
+    // Leiste „Gruppenanruf läuft“ mit Knopf zum Beitreten
+    const gc = FK.gcall.of(chat.id);
+    $('#chatCall').prop('hidden', !gc);
+    if (gc) {
+      const inIt = FK.gcall.cur && FK.gcall.cur.id === gc.id;
+      const names = gc.participants.map((id) => FK.firstName(id)).join(', ');
+      $('#chatCall').html(FK.icon(gc.video ? 'video' : 'phone') + '<span><b>' + (gc.video ? 'Gruppen-Videoanruf' : 'Gruppenanruf') + ' läuft</b><small>' + FK.esc(names) + '</small></span>' +
+        '<button class="btn btn-s" id="chatCallJoin">' + (inIt ? 'Zum Anruf' : 'Beitreten') + '</button>');
+    }
     $('#chatLive').prop('hidden', !live);
     if (live) {
       $('#chatLive').html(FK.icon('radio') + '<span>' + FK.esc(FK.user(live.userId).name) + ' funkt gerade …</span><span class="live-eq"><i></i><i></i><i></i><i></i></span>');
@@ -1067,6 +1079,10 @@ $(function () {
   $('#chatBack').on('click', () => C.close());
   $('#chatPeer').on('click', () => FK.settings.showChatInfo(FK.state.activeChat));
   $('#chatMenu').on('click', () => C.headMenu());
+  $('#chatCall').on('click', '#chatCallJoin', () => {
+    const gc = FK.gcall.of(FK.state.activeChat);
+    if (gc) FK.gcall.enter(gc.chat_id, gc.video, gc.id);
+  });
   $('#chatCallAudio').on('click', () => FK.call.start(FK.state.activeChat, false));
   $('#chatCallVideo').on('click', () => FK.call.start(FK.state.activeChat, true));
 

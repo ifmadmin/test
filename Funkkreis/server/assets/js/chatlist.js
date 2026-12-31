@@ -25,7 +25,10 @@ FK.list = {
     let preview = '';
     const typing = FK.chat.typingText(chat.id, true);
     const live = st.live[chat.id];
-    if (live) {
+    const gcall = st.gcalls[chat.id];
+    if (gcall) {
+      preview = '<span class="is-call">📞 ' + (gcall.video ? 'Videoanruf' : 'Anruf') + ' läuft · ' + gcall.participants.length + '</span>';
+    } else if (live) {
       preview = '<span class="is-live">📻 ' + FK.esc(FK.firstName(live.userId)) + ' funkt …</span>';
     } else if (typing) {
       preview = '<span class="is-typing">' + FK.esc(typing) + '</span>';

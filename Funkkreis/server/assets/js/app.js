@@ -47,6 +47,8 @@ FK.app = {
     st.msgs = {};
     st.typing = {};
     st.live = {};
+    st.gcalls = {};
+    (r.gcalls || []).forEach((c) => { st.gcalls[c.chat_id] = c; });
 
     $('#auth').prop('hidden', true);
     $('#shell').prop('hidden', false);
@@ -57,6 +59,8 @@ FK.app = {
     FK.funk.render();
     FK.rt.start(r.cursor);
     if (r.call) FK.call.onInvite(r.call);
+    // Gerade erst gestarteter Gruppenanruf, an dem ich noch nicht teilnehme: klingeln
+    (r.gcalls || []).forEach((c) => { if (c.caller_id !== st.me.id && !c.participants.includes(st.me.id)) FK.gcall.onInvite(c); });
     this.nativeSync();
     FK.push.init().then(() => FK.push.offer());
     // Aus einer Android-Benachrichtigung heraus geöffnet?
@@ -76,6 +80,8 @@ FK.app = {
       st.online = new Set(r.online);
       st.msgs = {};
       st.live = {};
+      st.gcalls = {};
+      (r.gcalls || []).forEach((c) => { st.gcalls[c.chat_id] = c; });
       FK.list.render();
       FK.fire('chats');
       FK.rt.start(r.cursor);
@@ -158,6 +164,9 @@ FK.app = {
     if (!FK.state.me) return;
     FK.rt.stop();
     FK.call.cleanup();
+    FK.gcall.stopRing();
+    FK.gcall.leaveOnExit();
+    FK.gcall.cleanup();
     FK.funk.stopRx();
     FK.state.me = null;
     this.nativeSync();
@@ -251,6 +260,7 @@ FK.app = {
     if (document.visibilityState === 'visible') {
       FK.chat.markRead();
       FK.call.onVisible();
+      FK.gcall.onVisible();
     } else {
       // "keepalive": die Meldung soll auch noch rausgehen, wenn die App gerade geschlossen wird –
       // ab dann schickt der Server wieder Push-Benachrichtigungen an dieses Gerät
@@ -266,7 +276,7 @@ FK.app = {
 /** Für die Android-App erreichbare Funktionen. */
 window.FunkkreisApp = {
   openChat: (id) => FK.app.openChat(id),
-  isInCall: () => !!FK.call.cur,
+  isInCall: () => !!FK.call.cur || !!FK.gcall.cur,
 };
 
 $(function () {

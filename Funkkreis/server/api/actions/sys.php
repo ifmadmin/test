@@ -23,6 +23,7 @@ function api_sys_bootstrap(): array
     maybe_cleanup();
     mark_all_delivered($me['id']);
     close_stale_calls();
+    gcall_cleanup();
 
     $pending = row(
         "SELECT * FROM fk_calls WHERE callee_id = ? AND status = 'ringing' AND created_at > ? ORDER BY id DESC LIMIT 1",
@@ -37,6 +38,7 @@ function api_sys_bootstrap(): array
         'online'     => online_user_ids(),
         'cursor'     => (int) val('SELECT COALESCE(MAX(id), 0) FROM fk_events'),
         'call'       => $pending ? call_payload($pending) : null,
+        'gcalls'     => gcalls_for_user($me['id']),            // laufende Gruppenanrufe in meinen Gruppen
         'config'     => [
             'name'           => cfg('app_name'),
             'version'        => FK_VERSION,
@@ -44,6 +46,7 @@ function api_sys_bootstrap(): array
             'poll_timeout'   => (int) cfg('poll_timeout'),
             'short_poll_ms'  => (int) cfg('short_poll_ms'),
             'ice_servers'    => cfg('ice_servers'),
+            'call_max'       => max(2, (int) cfg('call_max_participants')),
             'ptt_max'        => (int) cfg('ptt_max_seconds'),
             'voice_max'      => (int) cfg('voice_max_seconds'),
             'invite_code'    => $me['is_admin'] ? (string) setting('invite_code', '') : null,
@@ -88,6 +91,11 @@ function api_sys_poll(): void
                 emit(array_diff(all_user_ids(), [$uid]), 'presence', ['user_id' => $uid, 'online' => true, 'last_seen' => $now]);
             }
         }
+    }
+
+    // Gelegentlich Gruppenanrufe von Teilnehmern befreien, deren App sich nicht mehr meldet
+    if (random_int(1, 8) === 1) {
+        gcall_cleanup();
     }
 
     $maxId = (int) val('SELECT COALESCE(MAX(id), 0) FROM fk_events');

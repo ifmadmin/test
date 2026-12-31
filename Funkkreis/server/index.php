@@ -223,6 +223,7 @@ header('Cache-Control: no-cache');
       <div class="chat-search-results scroll" id="chatSearchResults" hidden></div>
 
       <div class="chat-live" id="chatLive" hidden></div>
+      <div class="chat-call" id="chatCall" hidden></div>
 
       <div class="chat-body">
         <div class="messages scroll" id="messages">
@@ -278,6 +279,7 @@ header('Cache-Control: no-cache');
 <script src="<?= asset('assets/js/chatview.js') ?>"></script>
 <script src="<?= asset('assets/js/funk.js') ?>"></script>
 <script src="<?= asset('assets/js/call.js') ?>"></script>
+<script src="<?= asset('assets/js/gcall.js') ?>"></script>
 <script src="<?= asset('assets/js/settings.js') ?>"></script>
 <script src="<?= asset('assets/js/push.js') ?>"></script>
 <script src="<?= asset('assets/js/realtime.js') ?>"></script>

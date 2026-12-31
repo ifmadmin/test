@@ -158,6 +158,8 @@ FK.settings = {
           (chat.about ? '<p>' + FK.esc(chat.about) + '</p>' : '') + '</div>' +
         '<div class="action-row">' +
           '<button class="action-tile is-funk" data-x="funk">' + FK.icon('radio') + 'Funk</button>' +
+          '<button class="action-tile" data-x="gcall">' + FK.icon('phone') + 'Anrufen</button>' +
+          '<button class="action-tile" data-x="gvideo">' + FK.icon('video') + 'Video</button>' +
           '<button class="action-tile" data-x="media">' + FK.icon('image') + 'Medien</button>' +
           (admin ? '<button class="action-tile" data-x="rename">' + FK.icon('pencil') + 'Umbenennen</button><button class="action-tile" data-x="about">' + FK.icon('info') + 'Beschreibung</button>' : '') +
         '</div>' +
@@ -180,6 +182,8 @@ FK.settings = {
       if (x === 'avatar') { const id = await FK.media.pickAvatar(); if (id) update({ avatar: id }); return; }
       await sheet.close();
       if (x === 'funk') FK.funk.openFor(chatId);
+      else if (x === 'gcall') FK.gcall.start(chatId, false);
+      else if (x === 'gvideo') FK.gcall.start(chatId, true);
       else if (x === 'media') FK.settings.showMedia(chatId);
       else if (x === 'leave') FK.chat.leaveGroup(chatId);
       else if (x === 'rename') {

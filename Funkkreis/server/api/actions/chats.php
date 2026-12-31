@@ -193,6 +193,8 @@ function delete_chat(int $chatId): void
     q('DELETE s FROM fk_stars s JOIN fk_messages m ON m.id = s.message_id WHERE m.chat_id = ?', [$chatId]);
     q('DELETE h FROM fk_hidden h JOIN fk_messages m ON m.id = h.message_id WHERE m.chat_id = ?', [$chatId]);
     q('DELETE FROM fk_messages WHERE chat_id = ?', [$chatId]);
+    q('DELETE m FROM fk_group_call_members m JOIN fk_group_calls g ON g.id = m.call_id WHERE g.chat_id = ?', [$chatId]);
+    q('DELETE FROM fk_group_calls WHERE chat_id = ?', [$chatId]);
     q('DELETE FROM fk_chat_members WHERE chat_id = ?', [$chatId]);
     $c = row('SELECT avatar_file_id FROM fk_chats WHERE id = ?', [$chatId]);
     q('DELETE FROM fk_chats WHERE id = ?', [$chatId]);
@@ -204,6 +206,7 @@ function delete_chat(int $chatId): void
 /** Entfernt ein Mitglied aus der Gruppe und regelt die Nachfolge, falls kein Admin bleibt. */
 function remove_member(int $chatId, int $userId): void
 {
+    gcall_on_member_removed($chatId, $userId);       // ggf. auch aus dem laufenden Gruppenanruf nehmen
     q('DELETE FROM fk_chat_members WHERE chat_id = ? AND user_id = ?', [$chatId, $userId]);
     emit([$userId], 'chat_removed', ['chat_id' => $chatId]);
     $left = (int) val('SELECT COUNT(*) FROM fk_chat_members WHERE chat_id = ?', [$chatId]);
